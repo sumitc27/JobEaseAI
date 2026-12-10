@@ -6747,6 +6747,9 @@ function updateCloudSyncStatus() {
   if (pending) { label = 'Local Changes Pending'; icon = 'cloud_upload'; }
   if (syncingCloudParts.size) { label = 'Syncing...'; icon = 'sync'; }
   if (cloudErrors.size) { label = conflict ? 'Sync Conflict' : 'Sync Failed — Retrying'; icon = 'cloud_off'; }
+  if ([...cloudErrors.values()].some(error => ['CLOUD_PERMISSION_DENIED', 'CLOUD_AUTH_CONFIGURATION'].includes(error.code))) {
+    label = 'Cloud Setup Required'; icon = 'cloud_off';
+  }
   if (!navigator.onLine) { label = pending ? 'Offline — Changes Saved Locally' : 'Offline'; icon = 'cloud_off'; }
   if (elements.cloudSyncLabel) elements.cloudSyncLabel.textContent = label;
   if (elements.cloudSyncIcon) elements.cloudSyncIcon.textContent = icon;
@@ -6755,6 +6758,7 @@ function updateCloudSyncStatus() {
 async function reconcileCloudState() {
   if (cloudRefreshPromise) return cloudRefreshPromise;
   if (!activeStorageUserId || !cloudAuth.isConfigured() || !navigator.onLine || suppressCloudSync) return;
+  if ([...cloudErrors.values()].some(error => ['CLOUD_PERMISSION_DENIED', 'CLOUD_AUTH_CONFIGURATION'].includes(error.code))) return;
   const userId = activeStorageUserId;
   const generation = authTransitionGeneration;
   const current = () => userId === activeStorageUserId && generation === authTransitionGeneration;
@@ -7189,7 +7193,8 @@ async function handleSignedInUser(user, showWelcome, retry = false) {
   } catch (error) {
     if (!isAuthTransitionCurrent(transitionGeneration, user.id)) return;
     console.error('Could not initialize the signed-in workspace:', error);
-    if (elements.cloudSyncLabel) elements.cloudSyncLabel.textContent = error.code === 'SYNC_CONFLICT' ? 'Sync Conflict' : 'Sync Failed';
+    cloudErrors.set('read', error);
+    updateCloudSyncStatus();
     showToast('Signed in, but cloud data could not be loaded: ' + error.message, 'error');
   } finally {
     if (transitionGeneration === authTransitionGeneration) suppressCloudSync = false;
@@ -7474,6 +7479,10 @@ async function forceCloudSync() {
   if (!cloudAuth.isConfigured()) {
     showCloudConfigurationError();
     return;
+  }
+  if (!cloudHydrated) {
+    await handleSignedInUser(user, false, true);
+    if (!cloudHydrated) return;
   }
   const actionContext = captureCloudActionContext();
   if (!isCloudActionCurrent(actionContext, true)) return;

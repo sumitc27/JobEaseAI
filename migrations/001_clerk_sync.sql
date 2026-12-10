@@ -223,6 +223,7 @@ with check ((select auth.jwt() ->> 'sub') = user_id);
 
 revoke all on public.resumes from PUBLIC, anon, authenticated;
 revoke all on public.user_profiles from PUBLIC, anon, authenticated;
+grant usage on schema public to authenticated;
 grant select, insert, update, delete on public.resumes to authenticated;
 grant select, insert, update, delete on public.user_profiles to authenticated;
 

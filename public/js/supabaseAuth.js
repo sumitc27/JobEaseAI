@@ -57,7 +57,7 @@ async function initializeServices() {
       currentConfig.supabasePublishableKey,
       {
         async accessToken() {
-          return clerk?.session?.getToken() ?? null;
+          return getCloudAccessToken();
         },
         auth: {
           persistSession: false,
@@ -70,6 +70,39 @@ async function initializeServices() {
 
   previousAuthUserId = getCurrentUserSync()?.id || null;
   return isAuthConfigured();
+}
+
+async function getCloudAccessToken() {
+  const session = clerk?.session;
+  if (!session) {
+    const error = new Error('Sign in again to connect your Clerk session to cloud storage.');
+    error.code = 'CLOUD_AUTH_CONFIGURATION';
+    throw error;
+  }
+  let token = await session.getToken();
+  function hasCloudRole(value) {
+    try {
+      const encoded = value.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+      const claims = JSON.parse(atob(encoded));
+      return claims.role === 'authenticated' && claims.sub === clerk?.user?.id;
+    } catch { return false; }
+  }
+  if (!hasCloudRole(token)) token = await session.getToken({ skipCache: true });
+  if (!hasCloudRole(token)) {
+    const error = new Error('Clerk session is missing the Supabase authenticated role. Activate the Supabase integration in Clerk, add the same Clerk domain in Supabase Authentication → Third-party providers, then sign out and sign in again.');
+    error.code = 'CLOUD_AUTH_CONFIGURATION';
+    throw error;
+  }
+  return token;
+}
+
+function databaseError(error) {
+  if (error.code === '42501' && /permission denied for (table|schema)/i.test(error.message || '')) {
+    const denied = new Error('Cloud database permissions are missing. Run migrations/003_repair_cloud_access.sql in the SQL editor of the Supabase project configured for this website.');
+    denied.code = 'CLOUD_PERMISSION_DENIED';
+    return denied;
+  }
+  return error;
 }
 
 async function initializeClerk(publishableKey) {
@@ -278,7 +311,7 @@ export async function listUserResumes() {
     .select('id, name, updated_at, created_at, is_master, version')
     .order('updated_at', { ascending: false });
 
-  if (error) throw error;
+  if (error) throw databaseError(error);
   return data || [];
 }
 
@@ -292,7 +325,7 @@ export async function fetchResumeById(resumeId) {
     .eq('id', resumeId)
     .single();
 
-  if (error) throw error;
+  if (error) throw databaseError(error);
   return data;
 }
 
@@ -340,7 +373,7 @@ export async function saveResumeToCloud(resumeData, options = {}) {
       conflict.createdResume = existing;
       throw conflict;
     }
-    if (error) throw error;
+    if (error) throw databaseError(error);
     return data;
   }
 
@@ -364,7 +397,7 @@ export async function saveResumeToCloud(resumeData, options = {}) {
     .select()
     .maybeSingle();
 
-  if (error) throw error;
+  if (error) throw databaseError(error);
   if (!data) {
     const existing = await fetchResumeById(resumeId);
     const expected = { ...payload, ...((options.name || '').trim() ? { name: options.name.trim() } : {}) };
@@ -384,7 +417,7 @@ export async function deleteResumeFromCloud(resumeId) {
     .delete()
     .eq('id', resumeId);
 
-  if (error) throw error;
+  if (error) throw databaseError(error);
 }
 
 export function getMasterProfileVersion() {
@@ -406,7 +439,7 @@ export async function fetchMasterProfileFromCloud({ updateBaseline = true } = {}
     .eq('user_id', user.id)
     .maybeSingle();
 
-  if (error) throw error;
+  if (error) throw databaseError(error);
   if (updateBaseline && getCurrentUserSync()?.id === user.id) {
     ensureCloudStateUser(user.id);
     cloudState.profileVersion = data?.version || null;
@@ -447,7 +480,7 @@ export async function saveMasterProfileToCloud(profile) {
       conflict.code = 'PROFILE_SYNC_CONFLICT';
       throw conflict;
     }
-    if (error) throw error;
+    if (error) throw databaseError(error);
     if (getCurrentUserSync()?.id === user.id) {
       ensureCloudStateUser(user.id);
       cloudState.profileVersion = data.version || 1;
@@ -467,7 +500,7 @@ export async function saveMasterProfileToCloud(profile) {
     .select()
     .maybeSingle();
 
-  if (error) throw error;
+  if (error) throw databaseError(error);
   if (!data) {
     const existing = await fetchMasterProfileFromCloud({ updateBaseline: false });
     if (existing && canonicalJson(existing.master_profile) === canonicalJson(profile)) {

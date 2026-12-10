@@ -146,11 +146,17 @@ Never expose a Clerk secret key, a Supabase secret/service-role key, or an AI pr
 
 1. Enable the desired Clerk sign-in methods and activate Clerk's native Supabase integration.
 2. In Supabase, add Clerk under **Authentication → Sign In / Providers → Third-party**.
-3. In the Supabase SQL editor, run the [schema migration](migrations/001_clerk_sync.sql), then the [default font migration](migrations/002_default_resume_font.sql).
+3. In the Supabase SQL editor, run the [schema migration](migrations/001_clerk_sync.sql), then the [default font migration](migrations/002_default_resume_font.sql) and the [cloud access repair](migrations/003_repair_cloud_access.sql).
 4. Add `http://localhost:3000` to the Clerk development origins.
 5. Keep Row Level Security enabled; the migration owns resume and profile rows by the Clerk user ID.
 
 The editor still works in local guest mode if Clerk/Supabase are not configured, but sign-in and cross-device sync will be unavailable.
+
+### Resolve cloud permission errors
+
+If the website reports a table permission error, run [003_repair_cloud_access.sql](migrations/003_repair_cloud_access.sql) in the SQL editor of the Supabase project used by the website. The transaction restores authenticated table and schema grants and enforces Clerk ownership through row-level security policies. If the owner columns still use a legacy UUID schema, apply the account-mapping process described by migration 001 first.
+
+The Clerk session token must include `role: authenticated`. Activate the native Supabase integration in the Clerk instance used by this website and register its Clerk domain under Supabase Authentication ? Third-party providers. Sign out and sign in after changing the integration, then reload the website. A missing role produces **Cloud Setup Required** with integration instructions. Table grant errors point to the repair migration.
 
 ### 4. Start the development server
 
@@ -177,7 +183,7 @@ node --check public/js/app.js
 node --check public/js/supabaseAuth.js
 ```
 
-The suite includes **78 baseline verification checks and 36 regression tests**, covering provider consistency, factual proposal validation, inline editing, live score refresh, stale proposals, preview/application agreement, HTTP endpoints, Vault comparison and selection, print layout, section rules, and achievement links. No live AI provider credentials are needed to run the tests. The print tests check generated styles and settings; inspect an actual browser PDF separately for visual layout and page count.
+The suite includes **78 baseline verification checks and 39 regression tests**, covering provider consistency, factual proposal validation, inline editing, live score refresh, stale proposals, preview/application agreement, HTTP endpoints, Vault comparison and selection, print layout, section rules, and achievement links. No live AI provider credentials are needed to run the tests. The print tests check generated styles and settings; inspect an actual browser PDF separately for visual layout and page count.
 
 ## Cloud-sync behavior
 

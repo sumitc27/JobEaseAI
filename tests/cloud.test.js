@@ -1,39 +1,44 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-async function setup() {
+async function setup(overrides = {}) {
   const previousWindow = globalThis.window;
   const previousFetch = globalThis.fetch;
   const user = { id: 'user_test', fullName: 'Test User' };
   let record = { user_id: user.id, version: 1, master_profile: { summary: 'Original' } };
   const resumes = [];
+  let clientOptions;
   globalThis.window = {
-    Clerk: { loaded: true, user },
+    Clerk: { loaded: true, user, session: overrides.session },
     supabase: {
-      createClient: () => ({
-        from(table) {
-          const filters = [];
-          let payload;
-          return {
-            select() { return this; },
-            eq(key, value) { filters.push([key, value]); return this; },
-            update(value) { payload = value; return this; },
-            insert(value) { payload = value; return this; },
-            async single() {
-              if (!payload) return this.maybeSingle();
-              if (resumes.some(item => item.id === payload.id)) return { data: null, error: { code: '23505' } };
-              resumes.push(structuredClone(payload));
-              return { data: structuredClone(payload) };
-            },
-            async maybeSingle() {
-              if (table === 'resumes') return { data: structuredClone(resumes.find(item => filters.every(([key, value]) => item[key] === value)) || null) };
-              if (!filters.every(([key, value]) => record[key] === value)) return { data: null };
-              if (payload) record = { ...record, ...structuredClone(payload) };
-              return { data: structuredClone(record) };
-            }
-          };
-        }
-      })
+      createClient: (url, key, options) => {
+        clientOptions = options;
+        return {
+          from(table) {
+            const filters = [];
+            let payload;
+            return {
+              select() { return this; },
+              eq(key, value) { filters.push([key, value]); return this; },
+              update(value) { payload = value; return this; },
+              insert(value) { payload = value; return this; },
+              async single() {
+                if (!payload) return this.maybeSingle();
+                if (resumes.some(item => item.id === payload.id)) return { data: null, error: { code: '23505' } };
+                resumes.push(structuredClone(payload));
+                return { data: structuredClone(payload) };
+              },
+              async maybeSingle() {
+                if (overrides.error) return { data: null, error: overrides.error };
+                if (table === 'resumes') return { data: structuredClone(resumes.find(item => filters.every(([key, value]) => item[key] === value)) || null) };
+                if (!filters.every(([key, value]) => record[key] === value)) return { data: null };
+                if (payload) record = { ...record, ...structuredClone(payload) };
+                return { data: structuredClone(record) };
+              }
+            };
+          }
+        };
+      }
     }
   };
   globalThis.fetch = async () => ({
@@ -44,12 +49,48 @@ async function setup() {
   await cloud.initSupabase();
   return {
     cloud,
+    accessToken: () => clientOptions.accessToken(),
     remoteEdit() { record = { ...record, version: record.version + 1, master_profile: { summary: 'Other device' } }; },
     record: () => record,
     resumes,
     cleanup() { globalThis.window = previousWindow; globalThis.fetch = previousFetch; }
   };
 }
+
+function sessionToken(claims) {
+  return 'header.' + Buffer.from(JSON.stringify(claims)).toString('base64url') + '.signature';
+}
+
+test('cloud requests refresh a cached token missing the authenticated role', async () => {
+  const calls = [];
+  const valid = sessionToken({ sub: 'user_test', role: 'authenticated' });
+  const h = await setup({ session: { async getToken(options) {
+    calls.push(options);
+    return options?.skipCache ? valid : sessionToken({ sub: 'user_test' });
+  } } });
+  try {
+    assert.equal(await h.accessToken(), valid);
+    assert.deepEqual(calls, [undefined, { skipCache: true }]);
+  } finally { h.cleanup(); }
+});
+
+test('cloud requests explain a missing Clerk role and reject another account token', async () => {
+  for (const claims of [{ sub: 'user_test' }, { sub: 'user_other', role: 'authenticated' }]) {
+    const h = await setup({ session: { getToken: async () => sessionToken(claims) } });
+    try {
+      await assert.rejects(h.accessToken(), { code: 'CLOUD_AUTH_CONFIGURATION' });
+    } finally { h.cleanup(); }
+  }
+});
+
+test('table permission errors point to the repair migration', async () => {
+  const h = await setup({ error: { code: '42501', message: 'permission denied for table user_profiles' } });
+  try {
+    await assert.rejects(h.cloud.fetchMasterProfileFromCloud(), error =>
+      error.code === 'CLOUD_PERMISSION_DENIED' && error.message.includes('003_repair_cloud_access.sql')
+    );
+  } finally { h.cleanup(); }
+});
 
 test('background profile reads preserve the save baseline until the fetched copy is accepted', async () => {
   const h = await setup();
