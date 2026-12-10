@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import { scoreResume, snapshotId, textContainsSkill } from '../services/atsScorer.js';
 import { analyzeMatch, autoOptimizeResume, analyzeWithHeuristic, autoOptimizeWithHeuristic } from '../services/aiEngine.js';
 import { normalizeSuggestions, prepareDraft, applyReviewedChanges, heuristicSuggestions } from '../services/suggestionPolicy.js';
-import { ReviewState, createAtsReview } from '../public/js/atsReview.js';
+import { createAtsReview } from '../public/js/atsReview.js';
 
 const resume = {
   personalInfo: { name: 'Test Candidate', title: 'Engineer' },
@@ -141,20 +141,27 @@ test('heuristics request actual details without fabricated metrics or placeholde
   assert.equal(review.optimizedResume, undefined);
 });
 
-test('review selections survive filters; text edits revoke all confirmations', () => {
-  const state = new ReviewState([skill(), bullet()]);
-  const entry = state.entries[0];
-  assert.equal(entry.selected, false);
-  entry.selected = true;
-  assert.equal(state.canApply(), false);
-  entry.proposal.claims.forEach(claim => entry.confirmed.add(claim.id));
-  assert.equal(state.canApply(), true);
-  state.filter = 'bullet'; assert.equal(state.visible().length, 1);
-  state.filter = 'skill'; assert.equal(state.visible()[0], entry);
-  assert.equal(state.canApply(), true);
-  state.edit(entry, 'Docker');
-  assert.equal(state.canApply(), false);
-  assert.equal(entry.confirmed.size, 0);
+test('tailoring follows the pasted requirement to the matching bullet in each entry', () => {
+  const input = {
+    experience: [{ bullets: ['Managed outreach.', 'Automated Docker deployments.'] }],
+    projects: [{ bullets: ['Built a dashboard. Tested Docker builds.', 'Designed outreach campaigns.'] }]
+  };
+  const docker = heuristicSuggestions(input, 'Maintain Docker deployments.').filter(p => p.type === 'bullet');
+  assert.deepEqual(docker.map(p => p.bulletIndex), [1, 0]);
+  assert.ok(docker.every(p => p.requirement === 'Maintain Docker deployments.'));
+  assert.equal(docker[1].optimized, 'Tested Docker builds.');
+  const outreach = heuristicSuggestions(input, 'Lead outreach campaigns.').filter(p => p.type === 'bullet');
+  assert.deepEqual(outreach.map(p => p.bulletIndex), [0, 1]);
+  assert.equal(heuristicSuggestions(input, 'Prepare invoices.').filter(p => p.type === 'bullet').length, 0);
+});
+
+test('single-line rewrites keep renderer-owned bullet markers out of stored text', () => {
+  const input = { type: 'bullet', section: 'experience', itemIndex: 0, bulletIndex: 0, requirement: 'Build scalable services using Docker.' };
+  const [proposal] = normalizeSuggestions([{ ...input, optimized: '- Built Python services.' }], resume, jd);
+  assert.equal(proposal.optimized, 'Built Python services.');
+  assert.equal(proposal.requirement, input.requirement);
+  assert.deepEqual(normalizeSuggestions([{ ...input, optimized: '- Built Python services.\n- Maintained services.' }], resume, jd), []);
+  assert.throws(() => prepareDraft(proposal.token, '- First task\n- Second task', resume, jd), /one resume bullet/);
 });
 
 test('every provider and offline failure return the same deterministic score and classifications', async () => {
@@ -168,6 +175,7 @@ test('every provider and offline failure return the same deterministic score and
       keys.forEach((key, index) => { process.env[key] = index === provider ? 'test-key' : ''; });
       globalThis.fetch = async url => ({ ok: true, json: async () => String(url).includes('generativelanguage') ? { candidates: [{ content: { parts: [{ text: JSON.stringify(malicious) }] } }] } : { choices: [{ message: { content: JSON.stringify(malicious) } }] } });
       const result = await analyzeMatch(resume, jd);
+      for (const section of ['experience', 'projects']) assert.ok(result.suggestions.some(p => p.section === section && jd.includes(p.requirement)));
       for (const key of ['matchScore', 'hardSkillsCoverage', 'experienceDepthScore', 'quantifiableImpactScore', 'domainKeywordsScore', 'hardSkillsFound', 'missingHardSkills', 'snapshotId']) assert.deepEqual(result[key], expected[key]);
       const optimized = await autoOptimizeResume(resume, jd);
       assert.equal(optimized.scoreBefore, expected.matchScore);

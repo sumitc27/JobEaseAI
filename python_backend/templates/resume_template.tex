@@ -1,10 +1,11 @@
 \documentclass[a4paper,10pt]{article}
+\usepackage[T1]{fontenc}
 \usepackage{lmodern}
 \usepackage[empty]{fullpage}
 \usepackage{titlesec}
 \usepackage[usenames,dvipsnames]{color}
 \usepackage{enumitem}
-\usepackage[pdftex]{hyperref}
+\usepackage{hyperref}
 \usepackage{fancyhdr}
 \usepackage{graphicx}
 
@@ -32,7 +33,7 @@
 %---------------------------
 % Section formatting
 \titleformat{\section}
-  {\vspace{-4pt}\scshape\raggedright\large}
+  {\vspace{-4pt}\normalfont\BLOCK{ if font is undefined or font == 'computer-modern' }\scshape\BLOCK{ else }\bfseries\BLOCK{ endif }\raggedright\large}
   {}
   {0em}
   {}
@@ -63,7 +64,7 @@
 
 % Header
 \begin{center}
-  \textbf{\Huge \scshape \VAR{ personalInfo.name | escape_latex }} \\ \vspace{2pt}
+  \textbf{\Huge \VAR{ personalInfo.name | escape_latex }} \\ \vspace{2pt}
   \small \BLOCK{ if personalInfo.phone }\VAR{ personalInfo.phone | escape_latex }\BLOCK{ endif }\BLOCK{ if personalInfo.phone and personalInfo.email } $|$ \BLOCK{ endif }\BLOCK{ if personalInfo.email }\href{mailto:\VAR{ personalInfo.email | escape_latex }}{\VAR{ personalInfo.email | escape_latex }}\BLOCK{ endif } \\
   \small \BLOCK{ if personalInfo.linkedin }\href{\VAR{ personalInfo.linkedin | escape_latex }}{LinkedIn}\BLOCK{ endif }%%
 \BLOCK{ if personalInfo.github } $|$ \href{\VAR{ personalInfo.github | escape_latex }}{Github}\BLOCK{ endif }%%

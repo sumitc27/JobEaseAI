@@ -3,49 +3,44 @@
    ========================================================================== */
 
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=Merriweather:ital,wght@0,300;0,400;0,700;1,300;1,400&family=Roboto:wght@400;500;700&family=Source+Sans+3:wght@400;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
-@import url('https://fonts.cdnfonts.com/css/latin-modern-roman');
+@import url('https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,700;1,400;1,700&family=Lato:ital,wght@0,400;0,700;1,400;1,700&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400;1,700&display=swap');
 
-/* Authentic Latin Modern Roman (TeX \usepackage{lmodern}) Font Faces */
+/* Latin Modern 2.005, B. Jackowski and J. M. Nowacki, distributed under the
+   GUST Font License. Complete upstream package: https://ctan.org/pkg/lm */
 @font-face {
   font-family: 'LMRoman10';
   font-style: normal;
   font-weight: 400;
-  src: local('LMRoman10'), url('https://fonts.cdnfonts.com/s/266/lmroman10-regular.woff') format('woff');
+  src: url('../fonts/latin-modern/lmroman10-regular.otf') format('opentype');
   font-display: swap;
 }
 @font-face {
   font-family: 'LMRoman10';
   font-style: italic;
   font-weight: 400;
-  src: local('LMRoman10'), url('https://fonts.cdnfonts.com/s/266/lmroman10-italic.woff') format('woff');
+  src: url('../fonts/latin-modern/lmroman10-italic.otf') format('opentype');
   font-display: swap;
 }
 @font-face {
   font-family: 'LMRoman10';
   font-style: normal;
   font-weight: 700;
-  src: local('LMRoman10'), url('https://fonts.cdnfonts.com/s/266/lmroman10-bold.woff') format('woff');
+  src: url('../fonts/latin-modern/lmroman10-bold.otf') format('opentype');
   font-display: swap;
 }
 @font-face {
   font-family: 'LMRoman10';
   font-style: italic;
   font-weight: 700;
-  src: local('LMRoman10'), url('https://fonts.cdnfonts.com/s/266/lmroman10-bolditalic.woff') format('woff');
+  src: url('../fonts/latin-modern/lmroman10-bolditalic.otf') format('opentype');
   font-display: swap;
 }
+
 @font-face {
   font-family: 'LMRomanCaps10';
   font-style: normal;
   font-weight: 400;
-  src: local('LMRomanCaps10'), url('https://fonts.cdnfonts.com/s/266/lmromancaps10-regular.woff') format('woff');
-  font-display: swap;
-}
-@font-face {
-  font-family: 'LMRomanCaps10';
-  font-style: normal;
-  font-weight: 700;
-  src: local('LMRomanCaps10'), url('https://fonts.cdnfonts.com/s/266/lmromancaps10-regular.woff') format('woff');
+  src: url('../fonts/latin-modern/lmromancaps10-regular.otf') format('opentype');
   font-display: swap;
 }
 
@@ -423,6 +418,7 @@ body {
 }
 
 #left-panel {
+  overflow-y: auto;
   width: 340px !important;
   min-width: 340px !important;
   max-width: 340px !important;
@@ -2031,6 +2027,7 @@ label:has(.section-toggle-checkbox):hover {
 }
 
 .rp-name {
+  text-transform: none;
   font-size: 1.85rem;
   font-weight: 800;
   color: #111827;
@@ -2069,9 +2066,10 @@ label:has(.section-toggle-checkbox):hover {
 }
 
 .rp-section-title {
-  font-size: 0.88rem;
+  font-size: calc(1.08 * var(--base-font-size));
+  line-height: 1.2;
   font-weight: 700;
-  text-transform: uppercase;
+  text-transform: none;
   letter-spacing: 0.06em;
   color: var(--resume-primary);
   border-bottom: 1px solid var(--resume-border);
@@ -2198,7 +2196,6 @@ label:has(.section-toggle-checkbox):hover {
   font-family: 'Merriweather', Georgia, serif;
   font-size: 1.8rem;
   font-weight: 800;
-  text-transform: uppercase;
   letter-spacing: 0.08em;
   color: #0F172A;
 }
@@ -2221,7 +2218,6 @@ label:has(.section-toggle-checkbox):hover {
 
 .resume-paper.theme-classic .rp-section-title {
   font-family: 'Merriweather', Georgia, serif;
-  font-size: 0.85rem;
   font-weight: 700;
   letter-spacing: 0.1em;
   color: #0F172A;
@@ -2292,7 +2288,6 @@ label:has(.section-toggle-checkbox):hover {
 }
 
 .resume-paper.theme-minimalist .rp-section-title {
-  font-size: 0.78rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.12em;
@@ -2323,11 +2318,24 @@ label:has(.section-toggle-checkbox):hover {
 }
 
 /* Dynamic Resume Font Families */
+.resume-paper.font-ebgaramond {
+  --resume-font-family: 'EB Garamond', Garamond, Georgia, serif;
+}
+
+.resume-paper.font-librebaskerville {
+  --resume-font-family: 'Libre Baskerville', Baskerville, Georgia, serif;
+}
+
+.resume-paper.font-lato {
+  --resume-font-family: Lato, 'Segoe UI', Arial, sans-serif;
+}
+
 .resume-paper.font-charter,
 .font-charter {
   --resume-font-family: 'Charter', 'Bitstream Charter', 'Sitka Text', Cambria, Georgia, serif;
 }
 
+.resume-paper.font-computer-modern,
 .resume-paper.font-lmodern,
 .font-lmodern {
   --resume-font-family: 'LMRoman10', 'Latin Modern Roman', 'Computer Modern Serif', 'CMU Serif', 'Times New Roman', serif;
@@ -2399,7 +2407,6 @@ label:has(.section-toggle-checkbox):hover {
 .resume-paper.theme-latex .rp-name {
   font-size: calc(2.05 * var(--base-font-size));
   font-weight: 700;
-  font-variant: small-caps;
   color: #000000;
   letter-spacing: 0.04em;
   margin-bottom: 1px;
@@ -2439,9 +2446,7 @@ label:has(.section-toggle-checkbox):hover {
 }
 
 .resume-paper.theme-latex .rp-section-title {
-  font-size: calc(1.08 * var(--base-font-size));
   font-weight: 700;
-  font-variant: small-caps;
   color: #000000;
   border-bottom: 0 !important;
   position: relative;
@@ -2452,18 +2457,9 @@ label:has(.section-toggle-checkbox):hover {
   letter-spacing: 0.03em;
 }
 
-/* 0.15in LaTeX Itemize Indentation (~13px) */
-/* Use the font's real small-cap glyphs for the default classic resume style. */
-.resume-paper.theme-latex.font-lmodern .rp-name {
-  font-family: 'LMRomanCaps10', 'Latin Modern Roman', serif !important;
-  font-variant: normal;
-  text-transform: none;
-}
-
-.resume-paper.theme-latex.font-lmodern .rp-section-title {
-  font-family: 'LMRoman10', 'Latin Modern Roman', serif !important;
-  font-weight: 700 !important;
-  font-variant: small-caps;
+.resume-paper.font-computer-modern .rp-section-title {
+  font-family: 'LMRomanCaps10', var(--resume-font-family) !important;
+  font-weight: 400;
 }
 
 /* Border widths are rounded up by browsers. Scale a rule instead so even
@@ -4252,87 +4248,6 @@ body.theme-light .toast {
   box-shadow: 0 10px 25px rgba(0, 0, 0, 0.12) !important;
 }
 
-/* ==========================================================================
-   Auto-Optimize Diff Review & Cloud Sync Styles
-   ========================================================================== */
-.diff-card {
-  background: var(--bg-card);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  padding: 14px 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  transition: all 0.2s ease;
-}
-
-.diff-card:hover {
-  border-color: rgba(128, 131, 255, 0.4);
-}
-
-.diff-card.is-checked {
-  background: rgba(128, 131, 255, 0.05);
-  border-color: rgba(128, 131, 255, 0.5);
-}
-
-.diff-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.diff-original {
-  background: rgba(239, 68, 68, 0.1);
-  border-left: 3px solid #EF4444;
-  padding: 8px 12px;
-  border-radius: 6px;
-  color: #FCA5A5;
-  font-size: 0.82rem;
-  line-height: 1.45;
-  text-decoration: line-through;
-  opacity: 0.85;
-}
-
-.diff-optimized {
-  background: rgba(16, 185, 129, 0.12);
-  border-left: 3px solid #10B981;
-  padding: 8px 12px;
-  border-radius: 6px;
-  color: #34D399;
-  font-size: 0.85rem;
-  font-weight: 500;
-  line-height: 1.45;
-}
-
-.diff-reason {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.76rem;
-  color: var(--text-muted);
-}
-
-body.theme-light .diff-card {
-  background: #FFFFFF !important;
-  border-color: #E2E8F0 !important;
-}
-
-body.theme-light .diff-card.is-checked {
-  background: rgba(79, 70, 229, 0.04) !important;
-  border-color: #4F46E5 !important;
-}
-
-body.theme-light .diff-original {
-  background: #FEE2E2 !important;
-  color: #991B1B !important;
-}
-
-body.theme-light .diff-optimized {
-  background: #D1FAE5 !important;
-  color: #065F46 !important;
-}
-
 /* Cloud Resumes List Cards */
 .cloud-resume-item {
   display: flex;
@@ -4473,16 +4388,14 @@ body.theme-light .cloud-resume-item.is-active {
     display: none !important;
   }
 }
-/* Evidence review uses ordinary controls and keeps text readable in both themes. */
-.ats-review-card, .ats-suggestion-card { display: flex; flex-direction: column; gap: 10px; padding: 16px; border: 1px solid var(--border-subtle, #64748b); border-radius: 12px; overflow-wrap: anywhere; }
-.ats-review-card p { margin: 0; font-size: 13px; line-height: 1.55; }
-.ats-review-select, .ats-claim { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
-.ats-review-select { font-weight: 600; }
-.ats-review-card input[type=checkbox] { flex-shrink: 0; width: 17px; height: 17px; margin-top: 3px; accent-color: #818cf8; }
-.ats-claim-list { display: flex; flex-direction: column; gap: 10px; font-size: 13px; line-height: 1.5; }
-.ats-review-card textarea { display: block; width: 100%; margin-top: 6px; }
-.ats-input-needed, .ats-draft-status { color: var(--text-dim, #94a3b8); }
-#btn-opt-apply:disabled { opacity: .45; cursor: not-allowed; }
+.ats-suggestion-card { display: grid; gap: 10px; min-width: 0; padding: 14px; background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 12px; overflow-wrap: anywhere; }
+.ats-card-title { margin: 0; font-size: 14px; line-height: 1.45; font-weight: 650; color: var(--text-main); }
+.ats-field-label { margin: 0 0 3px; font-size: 12px; font-weight: 600; color: var(--text-muted); }
+.ats-job-quote { margin: 0; padding-inline-start: 10px; border-inline-start: 2px solid var(--primary); font-size: 13px; line-height: 1.5; color: var(--text-main); }
+.ats-suggestion-card textarea { min-width: 0; width: 100%; resize: vertical; box-sizing: border-box; }
+.ats-inline-status:empty { display: none; }
+#suggestions-provider { margin: 0; color: var(--text-muted); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+#btn-analyze:disabled { opacity: .7; cursor: progress; }
 /* Profile Vault management */
 #profile-vault-modal .vault-modal-card { width: min(1180px, 96vw); max-width: 1180px; height: 92vh; }
 #profile-vault-modal .vault-subnav-bar { flex-wrap: wrap; gap: 12px; }
@@ -4501,16 +4414,11 @@ body.theme-light .cloud-resume-item.is-active {
 #profile-vault-modal .vault-edit-form textarea { min-height: 110px; resize: vertical; }
 #profile-vault-modal .vault-form-actions { display: flex; justify-content: flex-end; gap: 10px; }
 @media(max-width:640px) { #profile-vault-modal .vault-edit-form { grid-template-columns: 1fr; } #profile-vault-modal .vault-modal-header { padding: 12px; } #profile-vault-modal .vault-footer { padding: 10px; } }
-.ats-inline-card .ats-category { align-self: flex-start; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 4px 9px; border-radius: 20px; color: var(--text-main); background: var(--bg-input); border: 1px solid var(--border-subtle); }
+.ats-inline-card .ats-category { justify-self: start; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 4px 9px; border-radius: 20px; color: var(--text-main); background: var(--bg-input); border: 1px solid var(--border-subtle); }
 .ats-inline-card .ats-recommended-line { font-size: 14px; line-height: 1.6; margin: 0; }
 .ats-inline-card .ats-evidence-line, .ats-inline-card .ats-inline-status { font-size: 12px; line-height: 1.5; color: var(--text-muted); margin: 0; }
-.ats-inline-actions { display: flex; justify-content: space-between; gap: 8px; }
-.ats-inline-facts summary { font-size: 12px; cursor: pointer; padding: 6px 0; }
+.ats-inline-actions { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 8px; }
 .ats-inline-card button:disabled { opacity: .45; cursor: not-allowed; }
 .ats-inline-card [hidden] { display: none !important; }
-.ats-inline-card .ats-evidence-found { color: #15803d; }
-.ats-inline-card .ats-evidence-missing { color: #b91c1c; }
-.dark .ats-inline-card .ats-evidence-found, body.theme-dark .ats-inline-card .ats-evidence-found { color: #4ade80; }
-.dark .ats-inline-card .ats-evidence-missing, body.theme-dark .ats-inline-card .ats-evidence-missing { color: #f87171; }
 #ats-score-box #score-summary { line-height: 1.6; margin: 0; overflow: visible; display: block; -webkit-line-clamp: unset; }
 #ats-score-box #score-status { max-width: 145px; text-align: right; font-size: 11px; }

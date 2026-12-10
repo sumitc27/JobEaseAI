@@ -14,9 +14,6 @@
   <!-- Google Material Symbols Outlined -->
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet">
 
-  <!-- TeX Latin Modern Roman Fonts for Authentic Academic Resume Output -->
-  <link href="https://fonts.cdnfonts.com/css/latin-modern-roman" rel="stylesheet">
-
   <!-- Tailwind CSS Engine & Stitch Design System Config -->
   <script src="https://cdn.tailwindcss.com"></script>
   <script id="tailwind-config">
@@ -180,12 +177,6 @@
 
         <div class="h-4 w-[1px] bg-surface-variant mx-1"></div>
 
-        <!-- Sample Profile Button -->
-        <button class="btn btn-secondary flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-container-low hover:bg-surface-container hover:text-on-surface text-on-surface-variant font-body-sm text-body-sm transition-colors border border-border-subtle" id="btn-load-sample" title="Load sample fullstack developer profile">
-          <span class="material-symbols-outlined text-[16px]">restart_alt</span>
-          <span>Sample Profile</span>
-        </button>
-
         <!-- Upload PDF Resume Button -->
         <button class="btn btn-secondary flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-container-low hover:bg-surface-container hover:text-on-surface text-on-surface-variant font-body-sm text-body-sm transition-colors border border-border-subtle" id="btn-open-upload" title="Upload & extract resume from PDF">
           <span class="material-symbols-outlined text-[16px]">cloud_upload</span>
@@ -286,7 +277,7 @@
         <!-- JD Input Card -->
         <div class="flex flex-col gap-space-xs bg-bg-card p-3 rounded-xl shadow-sm border border-border-subtle">
           <div class="flex items-center justify-between text-text-dim text-body-sm font-body-sm pb-1">
-            <span class="font-medium text-text-muted text-[13px]" id="jd-target-role-label">Target Role Scope</span>
+            <label for="jd-input" class="font-medium text-text-muted text-[13px]" id="jd-target-role-label">Job description</label>
             <button class="text-secondary-cyan-light hover:underline font-label-sm text-label-sm cursor-pointer border-0 bg-transparent" id="btn-sample-jd" type="button" title="Insert Sample Job Description">Sample JD</button>
           </div>
           <textarea class="w-full bg-bg-input text-on-surface font-body-sm text-body-sm p-2.5 rounded-lg border-0 resize-none focus:outline-none focus:ring-1 focus:ring-primary leading-relaxed shadow-inner" id="jd-input" placeholder="Paste full Job Description here..." rows="6"></textarea>
@@ -298,12 +289,7 @@
           <span id="btn-analyze-text">Evaluate Match & Tailor Resume</span>
         </button>
 
-        <!-- 1-Click AI Auto-Optimize CTA Button -->
-        <button class="group relative w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-gradient-to-r from-amber-500/20 via-primary-container/25 to-tertiary/20 hover:from-amber-500/30 hover:to-tertiary/30 text-text-main font-body-sm text-body-sm font-semibold border border-amber-500/40 shadow-sm transition-all transform active:scale-[0.99] cursor-pointer" id="btn-auto-optimize" type="button" title="Review factual improvements and confirm changes before applying">
-          <span class="material-symbols-outlined text-[18px] text-accent-amber animate-pulse">bolt</span>
-          <span>Review AI Improvements</span>
-          <span class="font-label-sm text-[10px] px-1.5 py-0.2 rounded-full bg-amber-500/30 text-amber-300 font-bold ml-auto">Review first</span>
-        </button>
+        <p id="suggestions-provider" aria-live="polite">Recommendation method appears after evaluation.</p>
 
         <!-- ATS Score Engine Box -->
         <div class="bg-bg-card p-space-md rounded-xl shadow-md flex flex-col gap-space-sm relative overflow-hidden border border-border-subtle ats-score-card" id="ats-score-box">
@@ -352,7 +338,6 @@
             <span class="font-label-sm text-label-sm text-accent-amber uppercase tracking-wider flex items-center gap-1 font-semibold">
               <span class="material-symbols-outlined text-[14px]">warning</span> Missing Hard Skills
             </span>
-            <span class="font-label-sm text-label-sm text-text-dim">Click to Review</span>
           </div>
           <div class="flex flex-wrap gap-1.5 tags-wrap" id="missing-skills-tags">
             <span style="color: var(--text-dim); font-size: 0.8rem;">Evaluate a job description to detect missing skills.</span>
@@ -374,11 +359,11 @@
         <!-- Actionable AI Suggestions Container -->
         <div class="flex flex-col gap-2 pt-1 pb-4">
           <span class="font-label-sm text-label-sm text-text-dim uppercase tracking-wider flex items-center gap-1 font-semibold">
-            <span class="material-symbols-outlined text-[14px]">insights</span> Actionable JD Gap Fixes
+            <span class="material-symbols-outlined text-[14px]">insights</span> Tailoring suggestions
           </span>
           <div class="flex flex-col gap-2 suggestion-list" id="suggestions-container">
             <div style="color: var(--text-dim); font-size: 0.82rem; text-align: center; padding: 20px 0;">
-              No suggestions yet. Paste a JD and evaluate to get targeted bullet point and skill refinements.
+              Evaluate the match to see suggestions for this job.
             </div>
           </div>
         </div>
@@ -795,13 +780,21 @@
           <div class="flex items-center gap-1.5 shrink-0">
             <span class="font-label-sm text-label-sm text-text-dim">Font:</span>
             <select class="font-dropdown bg-surface-container text-on-surface font-label-sm text-label-sm px-2 py-1 rounded border border-border-subtle focus:outline-none max-w-[145px] truncate cursor-pointer" id="font-select" aria-label="Select Resume Font">
-              <option value="lmodern" selected>Latin Modern Roman (Default)</option>
-              <option value="charter">Charter (Serif)</option>
-              <option value="sourcesanspro">Source Sans</option>
-              <option value="inter">Inter (Sans)</option>
-              <option value="palatino">Palatino</option>
-              <option value="times">Times New Roman</option>
-              <option value="roboto">Roboto</option>
+              <optgroup label="Serif">
+                <option value="computer-modern" selected>Computer Modern (Default)</option>
+                <option value="lmodern">Latin Modern Roman</option>
+                <option value="charter">Charter</option>
+                <option value="ebgaramond">EB Garamond</option>
+                <option value="librebaskerville">Libre Baskerville</option>
+                <option value="palatino">Palatino</option>
+                <option value="times">Times New Roman</option>
+              </optgroup>
+              <optgroup label="Sans serif">
+                <option value="inter">Inter</option>
+                <option value="lato">Lato</option>
+                <option value="roboto">Roboto</option>
+                <option value="sourcesanspro">Source Sans</option>
+              </optgroup>
             </select>
           </div>
 
@@ -943,7 +936,7 @@
                 
                 <!-- Dynamic LaTeX Header: Centered Identity -->
                 <header class="rp-header text-center pb-2">
-                  <h1 class="rp-name text-[22px] font-bold tracking-wider text-gray-900 uppercase" id="rp-name">Alex Mercer</h1>
+                  <h1 class="rp-name" id="rp-name">Alex Mercer</h1>
                   <div class="rp-title hidden" id="rp-title">Staff AI Systems Architect</div>
                   <div class="rp-contacts text-[11px] text-gray-700 mt-0.5 tracking-tight" id="rp-contacts">
                     <span id="rp-location">San Francisco, CA</span>
@@ -960,55 +953,55 @@
 
                 <!-- Dynamic Education -->
                 <section class="rp-section resume-sec mb-2" id="rp-section-education">
-                  <h2 class="rp-section-title text-[12px] font-bold text-gray-900 tracking-wider uppercase border-b border-gray-400 pb-0.5 mb-1" data-rp-title-for="education">Education</h2>
+                  <h2 class="rp-section-title" data-rp-title-for="education">Education</h2>
                   <div id="rp-education-container"></div>
                 </section>
 
                 <!-- Dynamic Skills -->
                 <section class="rp-section resume-sec mb-2" id="rp-section-skills">
-                  <h2 class="rp-section-title text-[12px] font-bold text-gray-900 tracking-wider uppercase border-b border-gray-400 pb-0.5 mb-1" data-rp-title-for="skills">Technical Skills</h2>
+                  <h2 class="rp-section-title" data-rp-title-for="skills">Technical Skills</h2>
                   <div class="rp-skills-group text-[10.5px] leading-[1.3] text-gray-800 space-y-0.5" id="rp-skills-group"></div>
                 </section>
 
                 <!-- Dynamic Experience -->
                 <section class="rp-section resume-sec mb-2" id="rp-section-experience">
-                  <h2 class="rp-section-title text-[12px] font-bold text-gray-900 tracking-wider uppercase border-b border-gray-400 pb-0.5 mb-1" data-rp-title-for="experience">Professional Experience</h2>
+                  <h2 class="rp-section-title" data-rp-title-for="experience">Professional Experience</h2>
                   <div id="rp-experience-container"></div>
                 </section>
 
                 <!-- Dynamic Projects -->
                 <section class="rp-section resume-sec mb-2" id="rp-section-projects">
-                  <h2 class="rp-section-title text-[12px] font-bold text-gray-900 tracking-wider uppercase border-b border-gray-400 pb-0.5 mb-1" data-rp-title-for="projects">Technical Projects</h2>
+                  <h2 class="rp-section-title" data-rp-title-for="projects">Technical Projects</h2>
                   <div id="rp-projects-container"></div>
                 </section>
 
                 <!-- Dynamic Certifications -->
                 <section class="rp-section resume-sec mb-2" id="rp-section-certifications" style="display: none;">
-                  <h2 class="rp-section-title text-[12px] font-bold text-gray-900 tracking-wider uppercase border-b border-gray-400 pb-0.5 mb-1" data-rp-title-for="certifications">Certifications</h2>
+                  <h2 class="rp-section-title" data-rp-title-for="certifications">Certifications</h2>
                   <ul class="rp-bullets list-disc pl-4 text-[10px] leading-[1.3] text-gray-800 space-y-0.5" id="rp-certifications-container"></ul>
                 </section>
 
                 <!-- Dynamic Publications -->
                 <section class="rp-section resume-sec mb-2" id="rp-section-publications" style="display: none;">
-                  <h2 class="rp-section-title text-[12px] font-bold text-gray-900 tracking-wider uppercase border-b border-gray-400 pb-0.5 mb-1" data-rp-title-for="publications">Patents & Publications</h2>
+                  <h2 class="rp-section-title" data-rp-title-for="publications">Patents & Publications</h2>
                   <ul class="rp-bullets list-disc pl-4 text-[10px] leading-[1.3] text-gray-800 space-y-0.5" id="rp-publications-container"></ul>
                 </section>
 
                 <!-- Dynamic Achievements -->
                 <section class="rp-section resume-sec mb-2" id="rp-section-achievements" style="display: none;">
-                  <h2 class="rp-section-title text-[12px] font-bold text-gray-900 tracking-wider uppercase border-b border-gray-400 pb-0.5 mb-1" data-rp-title-for="achievements">Honors & Achievements</h2>
+                  <h2 class="rp-section-title" data-rp-title-for="achievements">Honors & Achievements</h2>
                   <ul class="rp-bullets list-disc pl-4 text-[10px] leading-[1.3] text-gray-800 space-y-0.5" id="rp-achievements-container"></ul>
                 </section>
 
                 <!-- Dynamic Volunteer -->
                 <section class="rp-section resume-sec mb-2" id="rp-section-volunteer" style="display: none;">
-                  <h2 class="rp-section-title text-[12px] font-bold text-gray-900 tracking-wider uppercase border-b border-gray-400 pb-0.5 mb-1" data-rp-title-for="volunteer">Volunteer Experience</h2>
+                  <h2 class="rp-section-title" data-rp-title-for="volunteer">Volunteer Experience</h2>
                   <ul class="rp-bullets list-disc pl-4 text-[10px] leading-[1.3] text-gray-800 space-y-0.5" id="rp-volunteer-container"></ul>
                 </section>
 
                 <!-- Dynamic Summary (Optional) -->
                 <section class="rp-section resume-sec mb-2" id="rp-section-summary" style="display: none;">
-                  <h2 class="rp-section-title text-[12px] font-bold text-gray-900 tracking-wider uppercase border-b border-gray-400 pb-0.5 mb-1" data-rp-title-for="summary">Professional Summary</h2>
+                  <h2 class="rp-section-title" data-rp-title-for="summary">Professional Summary</h2>
                   <p class="rp-summary text-[10px] leading-[1.3] text-gray-800" id="rp-summary-text"></p>
                 </section>
 
@@ -1236,64 +1229,6 @@
           <span>Create New Resume</span>
         </button>
         <button class="btn btn-secondary px-4 py-1.5 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface font-body-sm text-body-sm border border-border-subtle cursor-pointer" id="btn-close-cloud-resumes">Done</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- 4. One-Click AI Auto-Optimize & Diff Review Modal -->
-  <div class="modal-overlay" id="auto-optimize-modal" role="dialog" aria-modal="true" aria-label="Review resume improvements">
-    <div class="modal-card bg-surface-container-low border border-border-subtle rounded-2xl shadow-2xl max-w-4xl w-[95%] h-[85vh] flex flex-col overflow-hidden">
-      <!-- Modal Header -->
-      <div class="p-5 border-b border-border-subtle flex justify-between items-center bg-gradient-to-r from-amber-500/10 via-surface/90 to-surface/90">
-        <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-accent-amber shadow-sm">
-            <span class="material-symbols-outlined text-[24px]">bolt</span>
-          </div>
-          <div>
-            <div class="flex items-center gap-2">
-              <h2 class="font-headline-sm text-headline-sm text-text-main font-bold">Review Resume Improvements</h2>
-              <span class="font-label-sm text-label-sm px-2 py-0.5 rounded-full bg-accent-emerald/20 text-accent-emerald font-semibold border border-emerald-500/40" id="opt-score-leap-badge" aria-live="polite">Select and confirm changes to preview</span>
-            </div>
-            <p class="font-body-sm text-body-sm text-text-muted mt-0.5" id="opt-summary-text">
-              Review source evidence and confirm actual skills and results before applying.
-            </p>
-          </div>
-        </div>
-        <button class="btn btn-outline btn-icon text-text-dim hover:text-text-main border-0 bg-transparent cursor-pointer" id="btn-close-opt-modal">✕</button>
-      </div>
-
-      <!-- Filter Tabs & Bulk Actions Bar -->
-      <div class="p-3 bg-surface-container-lowest/80 border-b border-border-subtle flex items-center justify-between gap-3 flex-wrap">
-        <div class="flex items-center gap-1 overflow-x-auto" id="opt-filter-tabs">
-          <button class="tab-btn px-3 py-1 rounded-full font-label-sm text-label-sm bg-surface-container-high text-primary font-medium border border-border-subtle cursor-pointer active" data-opt-filter="all" id="btn-opt-filter-all">All Changes (0)</button>
-          <button class="tab-btn px-3 py-1 rounded-full font-label-sm text-label-sm text-text-muted hover:text-text-main cursor-pointer border-0 bg-transparent" data-opt-filter="bullet" id="btn-opt-filter-bullets">Bullets (0)</button>
-          <button class="tab-btn px-3 py-1 rounded-full font-label-sm text-label-sm text-text-muted hover:text-text-main cursor-pointer border-0 bg-transparent" data-opt-filter="skill" id="btn-opt-filter-skills">Skills (0)</button>
-          <button class="tab-btn px-3 py-1 rounded-full font-label-sm text-label-sm text-text-muted hover:text-text-main cursor-pointer border-0 bg-transparent" data-opt-filter="summary" id="btn-opt-filter-summary">Summary</button>
-        </div>
-
-        <div class="flex items-center gap-2">
-          <button class="btn btn-secondary btn-sm px-2.5 py-1 rounded bg-surface-container hover:bg-surface-container-high text-on-surface font-label-sm text-label-sm border border-border-subtle cursor-pointer" id="btn-opt-select-all">Select All</button>
-          <button class="btn btn-secondary btn-sm px-2.5 py-1 rounded bg-surface-container hover:bg-surface-container-high text-on-surface font-label-sm text-label-sm border border-border-subtle cursor-pointer" id="btn-opt-deselect-all">Deselect All</button>
-        </div>
-      </div>
-
-      <!-- Diff Changes Checklist Container -->
-      <div class="flex-1 overflow-y-auto p-5 flex flex-col gap-3" id="opt-changes-container">
-        <!-- Rendered dynamically by app.js -->
-      </div>
-
-      <!-- Modal Footer -->
-      <div class="p-4 border-t border-border-subtle bg-surface/90 flex justify-between items-center flex-wrap gap-3">
-        <div class="font-body-sm text-body-sm text-text-muted" id="opt-selection-status">
-          <span class="font-label-md text-label-md px-2 py-0.5 rounded-full bg-surface-container-highest text-primary font-semibold" id="opt-selected-count">0</span> changes selected
-        </div>
-        <div class="flex gap-2 items-center">
-          <button class="btn btn-secondary px-4 py-1.5 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface font-body-sm text-body-sm border border-border-subtle cursor-pointer" id="btn-opt-cancel">Cancel</button>
-          <button class="btn btn-primary px-5 py-2 rounded-xl bg-gradient-to-r from-amber-500 via-primary-container to-tertiary text-white font-body-md text-body-md font-semibold border-0 cursor-pointer shadow-[0_0_20px_rgba(245,158,11,0.35)] flex items-center gap-2" id="btn-opt-apply">
-            <span class="material-symbols-outlined text-[18px]">check_circle</span>
-            <span>Apply Selected Changes</span>
-          </button>
-        </div>
       </div>
     </div>
   </div>

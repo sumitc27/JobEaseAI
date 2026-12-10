@@ -3,6 +3,8 @@
  * Clerk owns identity; Supabase stores user-owned resume and profile data.
  */
 
+import { DEFAULT_RESUME_FONT } from './resumeFonts.js';
+
 let clerk = null;
 let supabaseClient = null;
 let initializationPromise = null;
@@ -26,6 +28,7 @@ export async function initSupabase() {
   if (initializationPromise) return initializationPromise;
 
   initializationPromise = initializeServices().catch((error) => {
+    initializationPromise = null;
     console.error('Could not initialize Clerk and cloud sync:', error);
     return false;
   });
@@ -293,6 +296,13 @@ export async function fetchResumeById(resumeId) {
   return data;
 }
 
+function canonicalJson(value) {
+  return JSON.stringify(value, (_, item) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
+    return Object.fromEntries(Object.entries(item).sort(([left], [right]) => left.localeCompare(right)));
+  });
+}
+
 export async function saveResumeToCloud(resumeData, options = {}) {
   const user = requireCloud();
   const forceNew = options.forceNew === true;
@@ -308,7 +318,7 @@ export async function saveResumeToCloud(resumeData, options = {}) {
     enabled_sections: options.enabledSections || resumeData?.enabledSections || [],
     section_titles: options.sectionTitles || resumeData?.sectionTitles || {},
     spacing_config: options.spacingConfig || {},
-    font: options.font || 'lmodern',
+    font: options.font || DEFAULT_RESUME_FONT,
     paper_size: options.paperSize || 'a4',
     is_master: !!options.isMaster,
     schema_version: 1
@@ -317,10 +327,19 @@ export async function saveResumeToCloud(resumeData, options = {}) {
   if (!resumeId) {
     const { data, error } = await supabaseClient
       .from('resumes')
-      .insert({ ...payload, name, version: 1 })
+      .insert({ ...payload, ...(options.creationId ? { id: options.creationId } : {}), name, version: 1 })
       .select()
       .single();
 
+    if (error?.code === '23505' && options.creationId) {
+      const existing = await fetchResumeById(options.creationId);
+      const same = Object.entries({ ...payload, name }).every(([key, value]) => canonicalJson(value) === canonicalJson(existing[key]));
+      if (same) return existing;
+      const conflict = new Error('The previous save reached the cloud with different content. Reload it or save your local version as a copy.');
+      conflict.code = 'SYNC_CONFLICT';
+      conflict.createdResume = existing;
+      throw conflict;
+    }
     if (error) throw error;
     return data;
   }
@@ -347,6 +366,9 @@ export async function saveResumeToCloud(resumeData, options = {}) {
 
   if (error) throw error;
   if (!data) {
+    const existing = await fetchResumeById(resumeId);
+    const expected = { ...payload, ...((options.name || '').trim() ? { name: options.name.trim() } : {}) };
+    if (Object.entries(expected).every(([key, value]) => canonicalJson(value) === canonicalJson(existing[key]))) return existing;
     const conflict = new Error('This resume changed on another device. Reload it before saving again.');
     conflict.code = 'SYNC_CONFLICT';
     throw conflict;
@@ -365,7 +387,18 @@ export async function deleteResumeFromCloud(resumeId) {
   if (error) throw error;
 }
 
-export async function fetchMasterProfileFromCloud() {
+export function getMasterProfileVersion() {
+  return cloudState.profileVersion;
+}
+
+export function setMasterProfileBaseline(record) {
+  const user = requireCloud();
+  if (record && record.user_id !== user.id) throw new Error('The profile belongs to another account.');
+  cloudState.profileVersion = record?.version || null;
+  cloudState.profileLoaded = true;
+}
+
+export async function fetchMasterProfileFromCloud({ updateBaseline = true } = {}) {
   const user = requireCloud();
   const { data, error } = await supabaseClient
     .from('user_profiles')
@@ -374,7 +407,7 @@ export async function fetchMasterProfileFromCloud() {
     .maybeSingle();
 
   if (error) throw error;
-  if (getCurrentUserSync()?.id === user.id) {
+  if (updateBaseline && getCurrentUserSync()?.id === user.id) {
     ensureCloudStateUser(user.id);
     cloudState.profileVersion = data?.version || null;
     cloudState.profileLoaded = true;
@@ -405,6 +438,11 @@ export async function saveMasterProfileToCloud(profile) {
       .single();
 
     if (error?.code === '23505') {
+      const existing = await fetchMasterProfileFromCloud({ updateBaseline: false });
+      if (existing && canonicalJson(existing.master_profile) === canonicalJson(profile)) {
+        if (getCurrentUserSync()?.id === user.id) setMasterProfileBaseline(existing);
+        return existing;
+      }
       const conflict = new Error('A Master Profile was created on another device. Reload it before saving.');
       conflict.code = 'PROFILE_SYNC_CONFLICT';
       throw conflict;
@@ -431,6 +469,11 @@ export async function saveMasterProfileToCloud(profile) {
 
   if (error) throw error;
   if (!data) {
+    const existing = await fetchMasterProfileFromCloud({ updateBaseline: false });
+    if (existing && canonicalJson(existing.master_profile) === canonicalJson(profile)) {
+      if (getCurrentUserSync()?.id === user.id) setMasterProfileBaseline(existing);
+      return existing;
+    }
     const conflict = new Error('Your Master Profile changed on another device. Reload before saving again.');
     conflict.code = 'PROFILE_SYNC_CONFLICT';
     throw conflict;

@@ -18,8 +18,11 @@ function buildPrompt(resumeJson, jobDescription, preAudit) {
     'When evidence is missing, ask for the actual facts with needsInput:true; never fill them in.',
     'A skill suggestion asks whether the candidate has used a JD skill. It never asserts that they have.',
     'For bullet changes use an existing section (experience or projects), itemIndex, bulletIndex and exact original text.',
+    'Prioritize the experience and project bullets that best demonstrate the posted responsibilities. Consider every bullet. For each relevant section, offer a concrete rewrite when the existing facts support one. Skip unrelated work.',
+    'For every bullet suggestion, put a short verbatim excerpt from the job description in requirement. In reason, explain how the rewrite addresses that requirement or ask a specific question about the contribution if details are missing.',
+    'Write optimized as a single resume-ready line without Markdown, list markers, headings or commentary. Use job terminology only when it accurately describes the existing work.',
     'Use the actual project name/roleOrTech and experience title or role fields. Do not create target records.',
-    'Schema: {"suggestions":[{"type":"skill","skill":"Docker","title":"Confirm Docker experience","reason":"JD requirement","impact":"High"},{"type":"bullet","section":"experience","itemIndex":0,"bulletIndex":0,"original":"exact source","optimized":"factual rewrite or source text if input needed","needsInput":false,"reason":"why","impact":"Medium"},{"type":"summary","optimized":"summary supported by existing summary facts","reason":"why","impact":"Low"}]}',
+    'Schema: {"suggestions":[{"type":"bullet","section":"experience","itemIndex":0,"bulletIndex":0,"original":"exact source","requirement":"exact JD excerpt","optimized":"factual rewrite or empty if input needed","needsInput":false,"reason":"specific guidance","impact":"Medium"},{"type":"skill","skill":"Docker","reason":"JD requirement","impact":"High"},{"type":"summary","optimized":"summary supported by existing summary facts","reason":"why","impact":"Low"}]}',
     'Job description: ' + JSON.stringify(jobDescription),
     'Included resume content: ' + JSON.stringify(visibleResume(resumeJson)),
     'Deterministic audit and source evidence: ' + JSON.stringify(preAudit)
@@ -165,6 +168,7 @@ function formatAnalysis(audit, suggestions, providerUsed) {
     ...audit,
     providerUsed,
     recommendationProvider: providerUsed,
+    recommendationProviders: [...new Set([providerUsed, ...suggestions.map(proposal => proposal.providerUsed).filter(Boolean)])],
     summary: 'Resume-to-job match: ' + audit.matchScore + '%. ' +
       (audit.missingHardSkills.length ? 'Review evidence for missing requirements: ' + audit.missingHardSkills.join(', ') + '.' : 'All recognized JD technologies appear in the included content.'),
     missingHardSkillsDetails: audit.missingHardSkills.map(skill => ({
@@ -193,6 +197,13 @@ export async function analyzeMatch(resumeJson, jobDescription) {
       const result = await analyze(resumeJson, jobDescription, key, audit);
       const suggestions = normalizeSuggestions(result.suggestions, resumeJson, jobDescription);
       if (!suggestions.length) continue;
+      const included = visibleResume(resumeJson);
+      const missingSections = ['experience', 'projects'].filter(section =>
+        included[section]?.length && !suggestions.some(proposal => proposal.section === section)
+      );
+      if (missingSections.length) suggestions.push(...heuristicSuggestions(resumeJson, jobDescription, missingSections).map(proposal => ({
+        ...proposal, providerUsed: 'Built-in Heuristic Engine'
+      })));
       return formatAnalysis(audit, suggestions, result.providerUsed);
     } catch (error) {
       console.warn('Recommendation provider unavailable; trying next provider:', error.name);

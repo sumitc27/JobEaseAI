@@ -7,7 +7,8 @@ import { generateLatexResume } from '../services/latexGenerator.js';
 test('section divider thickness supports hidden, thick, default and bounded export settings', () => {
   for (const [value, expected] of [[0, 0], [0.01, 0.01], [0.05, 0.05], [1.2, 1.2], [9, 2], [-1, 0], [undefined, 0.2], ['bad', 0.2]]) {
     const latex = generateLatexResume({ personalInfo: {} }, { spacing: { dividerThickness: value } });
-    assert.ok(latex.includes('\\titlerule[' + expected + 'pt]'));
+    // Group the inner optional thickness so it cannot close titleformat's argument.
+    assert.ok(latex.includes('[{\\color{black}\\titlerule[' + expected + 'pt]'));
   }
 });
 

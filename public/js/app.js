@@ -8,6 +8,7 @@ import { SAMPLE_RESUMES, SAMPLE_JOB_DESCRIPTIONS } from './samples.js';
 import * as cloudAuth from './supabaseAuth.js';
 import { createAtsReview } from './atsReview.js';
 import { formatSkill } from './skillLabels.js';
+import { DEFAULT_RESUME_FONT, FONT_PACKAGES, latexSectionShape, resolveResumeFont } from './resumeFonts.js';
 import { printPageStyle } from './printLayout.js';
 import { enhanceVault, captureVaultSelection, itemIdentity } from './vaultManager.js';
 const vaultSelection = new Map();
@@ -35,6 +36,7 @@ const ACCOUNT_SCOPED_STORAGE_KEYS = new Set([
 let activeStorageUserId = null;
 let activeDraftResumeId = null;
 let activeDraftResumeVersion = null;
+let pendingResumeCreationId = null;
 let suppressCloudSync = false;
 let workspaceGeneration = 0;
 let resumeLocalRevision = 0;
@@ -80,6 +82,11 @@ function markAppStorageDirty(key) {
 
 function isAppStorageDirty(key) {
   return !!getAppStorageItem(key);
+}
+
+function ownsPendingChanges(key) {
+  const token = getAppStorageItem(key);
+  return !!token && (token.startsWith(tabSessionId + ':') || !token.includes(':'));
 }
 
 function restoreActiveResumeContext(userId) {
@@ -133,10 +140,12 @@ let currentTemplate = 'latex';
 try {
   setAppStorageItem('jobease_template', 'latex');
 } catch (e) {}
-let currentFont = getAppStorageItem('jobease_font') || 'lmodern';
-if (currentFont === 'charter' && !getAppStorageItem('jobease_font_user_explicit')) {
-  currentFont = 'lmodern';
+function getStoredResumeFont() {
+  const saved = getAppStorageItem('jobease_font');
+  if ((saved === 'charter' || saved === 'lmodern') && !getAppStorageItem('jobease_font_user_explicit')) return DEFAULT_RESUME_FONT;
+  return resolveResumeFont(saved);
 }
+let currentFont = getStoredResumeFont();
 let activeTab = 'form';
 let currentPaperSize = getAppStorageItem('jobease_paper_size') || 'a4';
 let currentAnalysis = null;
@@ -292,6 +301,9 @@ function saveProfileToStorage(notify = false, options = {}) {
     setAppStorageItem('jobease_enabled_sections', JSON.stringify(currentEnabledSections));
     setAppStorageItem('jobease_section_order', JSON.stringify(currentSectionOrder));
     setAppStorageItem('jobease_section_titles', JSON.stringify(currentSectionTitles));
+    setAppStorageItem('jobease_spacing', JSON.stringify(spacingState));
+    setAppStorageItem('jobease_font', currentFont);
+    setAppStorageItem('jobease_paper_size', currentPaperSize);
 
     if (options.markDirty !== false && options.revisionAlreadyMarked !== true) {
       resumeLocalRevision += 1;
@@ -301,6 +313,7 @@ function saveProfileToStorage(notify = false, options = {}) {
     if (activeStorageUserId && options.markDirty !== false) {
       if (options.revisionAlreadyMarked !== true) markAppStorageDirty('jobease_cloud_dirty');
     }
+    if (activeStorageUserId) updateCloudSyncStatus();
     
     if (!suppressCloudSync && options.sync !== false) {
       syncResumeToCloudDebounced();
@@ -447,6 +460,7 @@ function triggerAutoSave() {
   resumeLocalRevision += 1;
   pendingLocalChanges = true;
   if (activeStorageUserId) markAppStorageDirty('jobease_cloud_dirty');
+  if (activeStorageUserId) updateCloudSyncStatus();
 
   if (elements.saveStatusBadge) {
     elements.saveStatusBadge.classList.add('is-saving');
@@ -635,11 +649,11 @@ const elements = {
   pageLimitLine: document.getElementById('page-limit-line'),
   
   // Action Buttons
-  btnLoadSample: document.getElementById('btn-load-sample'),
   btnOpenUpload: document.getElementById('btn-open-upload'),
   btnExportJson: document.getElementById('btn-export-json'),
   btnExportPdf: document.getElementById('btn-export-pdf'),
   btnSampleJd: document.getElementById('btn-sample-jd'),
+  btnAnalyzeText: document.getElementById('btn-analyze-text'),
   btnAnalyze: document.getElementById('btn-analyze'),
   btnSaveProfile: document.getElementById('btn-save-profile'),
   saveStatusBadge: document.getElementById('save-status-badge'),
@@ -654,6 +668,7 @@ const elements = {
   missingSkillsTags: document.getElementById('missing-skills-tags'),
   foundSkillsTags: document.getElementById('found-skills-tags'),
   suggestionsContainer: document.getElementById('suggestions-container'),
+  suggestionsProvider: document.getElementById('suggestions-provider'),
 
   // Center Panel (Editor)
   tabForm: document.getElementById('tab-form'),
@@ -857,6 +872,7 @@ const elements = {
   scoreMetricSemantic: document.getElementById('score-metric-semantic'),
   scoreMetricKeywords: document.getElementById('score-metric-keywords'),
   scoreMetricImpact: document.getElementById('score-metric-impact'),
+  scoreMetricDomain: document.getElementById('score-metric-domain'),
   guardrailBadgeContainer: document.getElementById('guardrail-badge-container'),
   guardrailBadgeText: document.getElementById('guardrail-badge-text'),
   paperStatusDot: document.getElementById('paper-status-dot'),
@@ -891,23 +907,6 @@ const elements = {
   cloudResumesListContainer: document.getElementById('cloud-resumes-list-container'),
   btnCreateNewCloudResume: document.getElementById('btn-create-new-cloud-resume'),
 
-  // 1-Click Auto-Optimize
-  btnAutoOptimize: document.getElementById('btn-auto-optimize'),
-  autoOptimizeModal: document.getElementById('auto-optimize-modal'),
-  btnCloseOptModal: document.getElementById('btn-close-opt-modal'),
-  btnOptCancel: document.getElementById('btn-opt-cancel'),
-  btnOptApply: document.getElementById('btn-opt-apply'),
-  optScoreLeapBadge: document.getElementById('opt-score-leap-badge'),
-  optSummaryText: document.getElementById('opt-summary-text'),
-  optFilterTabs: document.getElementById('opt-filter-tabs'),
-  btnOptFilterAll: document.getElementById('btn-opt-filter-all'),
-  btnOptFilterBullets: document.getElementById('btn-opt-filter-bullets'),
-  btnOptFilterSkills: document.getElementById('btn-opt-filter-skills'),
-  btnOptFilterSummary: document.getElementById('btn-opt-filter-summary'),
-  optChangesContainer: document.getElementById('opt-changes-container'),
-  optSelectedCount: document.getElementById('opt-selected-count'),
-  btnOptSelectAll: document.getElementById('btn-opt-select-all'),
-  btnOptDeselectAll: document.getElementById('btn-opt-deselect-all')
 };
 
 const atsController = createAtsReview({
@@ -922,7 +921,7 @@ const atsController = createAtsReview({
     check1PageGuardrail();
     triggerAutoSave();
   },
-  toast: showToast, openModal, closeModal
+  toast: showToast
 });
 
 /**
@@ -1019,6 +1018,7 @@ function init() {
  * Event Listeners Registration
  */
 function bindEvents() {
+  document.fonts?.addEventListener('loadingdone', check1PageGuardrail);
   // Dynamic form builders have different handlers. Refresh after their state
   // updates have finished, including newly added inputs and date fields.
   const formPanel = document.getElementById('editor-form-view');
@@ -1124,7 +1124,6 @@ function bindEvents() {
   atsController.bind();
 
   // Navigation Actions
-  elements.btnLoadSample.addEventListener('click', toggleSampleProfile);
   elements.btnOpenUpload.addEventListener('click', () => openModal(elements.uploadModal));
   elements.btnCloseModal.addEventListener('click', () => closeModal(elements.uploadModal));
   elements.btnCancelUpload.addEventListener('click', () => closeModal(elements.uploadModal));
@@ -1841,18 +1840,13 @@ function applySpacingToPaperElement(paperEl, s) {
   paperEl.style.setProperty('--font-scale', `${s.fontScale / 100}`);
 }
 
-/**
- * Switch Resume Font Family (Charter, Latin Modern, Source Sans Pro, Inter, Palatino, Times, Roboto)
- */
-function setFont(font, notify = true) {
+function setFont(selection, notify = true) {
+  const font = resolveResumeFont(selection);
   currentFont = font;
   if (elements.fontSelect) {
     elements.fontSelect.value = font;
   }
-  const fontClasses = [
-    'font-charter', 'font-lmodern', 'font-sourcesanspro',
-    'font-inter', 'font-palatino', 'font-times', 'font-roboto'
-  ];
+  const fontClasses = Object.keys(FONT_PACKAGES).map(key => 'font-' + key);
   if (elements.resumePaper) {
     elements.resumePaper.classList.remove(...fontClasses);
     elements.resumePaper.classList.add(`font-${font}`);
@@ -1878,16 +1872,8 @@ function setFont(font, notify = true) {
   check1PageGuardrail();
 
   if (notify) {
-    const fontNames = {
-      charter: 'Bitstream Charter (Modern Serif)',
-      lmodern: 'Latin Modern Roman (Default)',
-      sourcesanspro: 'Source Sans Pro (Tech Sans)',
-      inter: 'Inter (Clean UI Sans)',
-      palatino: 'Palatino / Mathpazo (Executive Serif)',
-      times: 'Times New Roman (Academic)',
-      roboto: 'Roboto (Geometric Sans)'
-    };
-    showToast(`Switched font to ${fontNames[font] || font}!`, 'info');
+    const label = elements.fontSelect?.selectedOptions[0]?.label || font;
+    showToast(`Switched font to ${label}`, 'info');
     saveProfileToStorage(false);
   }
 }
@@ -2377,7 +2363,7 @@ function paginateResume() {
       clonedSec.dataset.continuedFor = splitSection.id;
 
       const titleText = splitSection.querySelector('.rp-section-title')?.textContent || 'Section';
-      const clonedTitle = document.createElement('h3');
+      const clonedTitle = document.createElement('h2');
       clonedTitle.className = 'rp-section-title';
       clonedTitle.textContent = `${titleText} (Continued)`;
       clonedSec.appendChild(clonedTitle);
@@ -4415,7 +4401,7 @@ function renderPreview() {
   });
 
   const pi = currentResume.personalInfo || {};
-  elements.rpName.textContent = pi.name || 'Candidate Name';
+  elements.rpName.textContent = pi.name || '';
   if (elements.rpTitle) {
     if (pi.title && pi.title.trim()) {
       elements.rpTitle.textContent = pi.title;
@@ -4726,7 +4712,7 @@ function renderPreview() {
     }).join('');
 
     secEl.innerHTML = `
-      <h3 class="rp-section-title" data-rp-title-for="${cs.id}">${escapeHtml(getSectionTitle(cs.id))}</h3>
+      <h2 class="rp-section-title" data-rp-title-for="${cs.id}">${escapeHtml(getSectionTitle(cs.id))}</h2>
       <div>${itemsHtml}</div>
     `;
   });
@@ -4758,7 +4744,7 @@ function renderAnalysisResults(analysis) {
   elements.scoreMetricSemantic.textContent = analysis.hardSkillsCoverage + '%';
   elements.scoreMetricKeywords.textContent = analysis.experienceDepthScore + '%';
   elements.scoreMetricImpact.textContent = analysis.quantifiableImpactScore + '%';
-  document.getElementById('score-metric-domain').textContent = analysis.domainKeywordsScore + '%';
+  elements.scoreMetricDomain.textContent = analysis.domainKeywordsScore + '%';
   elements.scoreStatus.textContent = score >= 80 ? 'Strong alignment' : score >= 65 ? 'Moderate match' : 'Review requirement gaps';
   const foundCount = analysis.hardSkillsFound?.length || 0;
   const missingCount = analysis.missingHardSkills?.length || 0;
@@ -4783,7 +4769,7 @@ function renderAnalysisResults(analysis) {
     tag.title = (analysis.evidence || []).find(item => item.skill === skill)?.sources.map(source => source.path + ': ' + source.text).join('\n') || 'Found in included resume content';
     elements.foundSkillsTags.append(tag);
   }
-  atsController.renderCards(analysis.suggestions || []);
+  atsController.renderCards(analysis.suggestions);
 }
 
 /**
@@ -4942,18 +4928,6 @@ function exportResumeJson() {
   downloadAnchor.click();
   downloadAnchor.remove();
   showToast('Exported Resume JSON file with sections and custom preferences!', 'success');
-}
-
-/**
- * Sample Profile Toggle
- */
-function toggleSampleProfile() {
-  const isFullstack = currentResume.personalInfo?.name?.includes('Alex') || currentResume.personalInfo?.title?.includes('Full Stack');
-  let nextProfile = isFullstack ? SAMPLE_RESUMES.data_ai : SAMPLE_RESUMES.fullstack;
-  currentResume = JSON.parse(JSON.stringify(nextProfile));
-  loadResumeIntoForm(currentResume);
-  showToast(`Loaded ${currentResume.personalInfo.name} sample profile!`, 'info');
-  evaluateMatch();
 }
 
 function cycleSampleJd() {
@@ -5178,16 +5152,6 @@ function escapeClientLatex(text) {
   return text.replace(/[\\&%$#_{}~^]/g, match => conversions[match] || match);
 }
 
-const CLIENT_FONT_PACKAGES = {
-  charter: '\\usepackage{charter}',
-  lmodern: '\\usepackage{lmodern}',
-  sourcesanspro: '\\usepackage[default]{sourcesanspro}',
-  inter: '\\usepackage[default]{inter}',
-  palatino: '\\usepackage{mathpazo}',
-  times: '\\usepackage{newtxtext}',
-  roboto: '\\usepackage[default]{roboto}'
-};
-
 function generateClientLatex(resume, font, spacingOpt, paperOpt, sectionOrderOpt, enabledSectionsOpt, sectionTitlesOpt) {
   const titles = Object.assign({}, DEFAULT_SECTION_TITLES, currentSectionTitles || {}, resume.sectionTitles || {}, sectionTitlesOpt || {});
   function getTitle(id, fallback) {
@@ -5195,7 +5159,7 @@ function generateClientLatex(resume, font, spacingOpt, paperOpt, sectionOrderOpt
   }
 
   const pi = resume.personalInfo || {};
-  const name = escapeClientLatex(pi.name || 'Alex Rivera');
+  const name = escapeClientLatex(pi.name || '');
   const email = escapeClientLatex(pi.email || '');
   const phone = escapeClientLatex(pi.phone || '');
   const location = escapeClientLatex(pi.location || '');
@@ -5220,14 +5184,13 @@ function generateClientLatex(resume, font, spacingOpt, paperOpt, sectionOrderOpt
   const row2Str = row2.join(' $|$ \n  ');
 
   const titleLine = pi.title ? escapeClientLatex(pi.title) : '';
-  let subtitleBlock = '';
-  if (titleLine) {
-    subtitleBlock = `\n  \\small \\textit{${titleLine}} \\\\`;
+  let headerBlock = `% Header\n\\begin{center}`;
+  if (name) {
+    headerBlock += `\n  \\textbf{\\Huge ${name}} \\\\ \\vspace{1pt}`;
   }
-
-  let headerBlock = `% Header
-\\begin{center}
-  \\textbf{\\Huge \\scshape ${name}} \\\\ \\vspace{1pt}${subtitleBlock}`;
+  if (titleLine) {
+    headerBlock += `\n  \\small \\textit{${titleLine}} \\\\`;
+  }
   if (row1Str) {
     headerBlock += `\n  \\small ${row1Str} \\\\`;
   }
@@ -5512,8 +5475,8 @@ ${volItems}
     });
   }
 
-  const fontKey = font || currentFont || 'lmodern';
-  const fontPackage = fontKey === 'lmodern' ? '\\usepackage{lmodern}' : (CLIENT_FONT_PACKAGES[fontKey] || '\\usepackage{lmodern}');
+  const selectedFont = resolveResumeFont(font || currentFont);
+  const fontPackage = FONT_PACKAGES[selectedFont];
   const spacing = spacingOpt || spacingState || {};
   const dividerThickness = Number.isFinite(spacing.dividerThickness) ? Math.max(0, Math.min(2, spacing.dividerThickness)) : 0.2;
   const fontScale = typeof spacing.fontScale === 'number' ? spacing.fontScale : 100;
@@ -5577,7 +5540,7 @@ ${fontPackage}
 \\usepackage{titlesec}
 \\usepackage[usenames,dvipsnames]{color}
 \\usepackage{enumitem}
-\\usepackage[pdftex]{hyperref}
+\\usepackage{hyperref}
 \\usepackage{fancyhdr}
 \\usepackage{graphicx}
 
@@ -5605,11 +5568,11 @@ ${fontPackage}
 %---------------------------
 % Section formatting
 \\titleformat{\\section}
-  {\\vspace{${secVspaceTop}}\\scshape\\bfseries\\raggedright\\large}
+  {\\vspace{${secVspaceTop}}\\normalfont${latexSectionShape(selectedFont)}\\raggedright\\large}
   {}
   {0em}
   {}
-  [\\color{black}\\titlerule[${dividerThickness}pt]\\vspace{${secVspaceBottom}}]
+  [{\\color{black}\\titlerule[${dividerThickness}pt]\\vspace{${secVspaceBottom}}}]
 
 %---------------------------
 % Custom Commands
@@ -5706,7 +5669,7 @@ function updateVaultStoredBadge() {
   count += (masterProfile.volunteer || []).length;
   (masterProfile.experience || []).forEach(e => { count += (e.bullets || []).length; });
   (masterProfile.projects || []).forEach(p => { count += (p.bullets || []).length; });
-  elements.vaultStoredBadge.textContent = `${count || 18} stored`;
+  elements.vaultStoredBadge.textContent = `${count} stored`;
 }
 
 /**
@@ -5721,6 +5684,7 @@ function saveMasterProfileToStorage(notify = false, options = {}) {
     if (activeStorageUserId && options.markDirty !== false) {
       markAppStorageDirty('jobease_profile_cloud_dirty');
     }
+    if (activeStorageUserId) updateCloudSyncStatus();
     if (!suppressCloudSync && options.sync !== false) {
       syncMasterProfileToCloudDebounced();
     }
@@ -5882,7 +5846,8 @@ function mergeActiveResumeIntoVault(notify = true) {
 /**
  * Open Profile Vault Modal
  */
-function openProfileVaultModal() {
+async function openProfileVaultModal() {
+  await reconcileCloudState();
   loadMasterProfileFromStorage();
   currentVaultTab = 'all';
   if (elements.vaultSectionTabs) {
@@ -6766,11 +6731,111 @@ let authStateUnsubscribe = null;
 let authTransitionGeneration = 0;
 let resumeSaveChain = Promise.resolve();
 let profileSaveChain = Promise.resolve();
+let cloudHydrated = false;
+let cloudRefreshTimer = null;
+let cloudRefreshPromise = null;
+let syncListenersBound = false;
+const syncingCloudParts = new Map();
+const cloudErrors = new Map();
+
+function updateCloudSyncStatus() {
+  if (!activeStorageUserId || !cloudAuth.isConfigured()) return;
+  const pending = pendingLocalChanges || isAppStorageDirty('jobease_cloud_dirty') || isAppStorageDirty('jobease_profile_cloud_dirty');
+  const conflict = [...cloudErrors.values()].some(error => ['SYNC_CONFLICT', 'PROFILE_SYNC_CONFLICT', 'SYNC_BASELINE_REQUIRED'].includes(error.code));
+  let label = cloudHydrated ? 'Cloud Synced' : 'Cloud Ready';
+  let icon = 'cloud_done';
+  if (pending) { label = 'Local Changes Pending'; icon = 'cloud_upload'; }
+  if (syncingCloudParts.size) { label = 'Syncing...'; icon = 'sync'; }
+  if (cloudErrors.size) { label = conflict ? 'Sync Conflict' : 'Sync Failed — Retrying'; icon = 'cloud_off'; }
+  if (!navigator.onLine) { label = pending ? 'Offline — Changes Saved Locally' : 'Offline'; icon = 'cloud_off'; }
+  if (elements.cloudSyncLabel) elements.cloudSyncLabel.textContent = label;
+  if (elements.cloudSyncIcon) elements.cloudSyncIcon.textContent = icon;
+}
+
+async function reconcileCloudState() {
+  if (cloudRefreshPromise) return cloudRefreshPromise;
+  if (!activeStorageUserId || !cloudAuth.isConfigured() || !navigator.onLine || suppressCloudSync) return;
+  const userId = activeStorageUserId;
+  const generation = authTransitionGeneration;
+  const current = () => userId === activeStorageUserId && generation === authTransitionGeneration;
+  cloudRefreshPromise = (async () => {
+    flushPendingLocalSave();
+    if (!cloudHydrated) {
+      const user = await cloudAuth.getCurrentUser();
+      if (current()) await handleSignedInUser(user, false, true);
+      return;
+    }
+    await Promise.allSettled([resumeSaveChain, profileSaveChain]);
+    if (!current()) return;
+    const revision = profileLocalRevision;
+    const profileDirty = getAppStorageItem('jobease_profile_cloud_dirty');
+    const [resumes, profile] = await Promise.all([
+      cloudAuth.listUserResumes(),
+      cloudAuth.fetchMasterProfileFromCloud({ updateBaseline: false })
+    ]);
+    if (!current()) return;
+    cloudErrors.delete('read');
+    const remote = resumes.find(record => record.id === activeDraftResumeId);
+    if (activeDraftResumeId && !remote) {
+      const error = new Error('The active cloud resume was removed. Save a copy or select another resume.');
+      error.code = 'SYNC_CONFLICT';
+      cloudErrors.set('resume', error);
+    }
+    if (!isAppStorageDirty('jobease_cloud_dirty') && !pendingLocalChanges && remote && Number(remote.version) !== Number(activeDraftResumeVersion)) {
+      await loadCloudResume(remote.id, { silent: true, background: true });
+    }
+    if (!current()) return;
+    const vaultOpen = elements.profileVaultModal?.classList.contains('active');
+    if (!profileDirty && !isAppStorageDirty('jobease_profile_cloud_dirty') && revision === profileLocalRevision && !vaultOpen) {
+      if (Number(profile?.version) !== Number(cloudAuth.getMasterProfileVersion())) {
+        if (profile?.master_profile) {
+          masterProfile = profile.master_profile;
+          saveMasterProfileToStorage(false, { sync: false, markDirty: false });
+        }
+      }
+      cloudAuth.setMasterProfileBaseline(profile);
+    }
+    const saves = [];
+    if (ownsPendingChanges('jobease_cloud_dirty') && !['SYNC_CONFLICT', 'SYNC_BASELINE_REQUIRED'].includes(cloudErrors.get('resume')?.code)) {
+      clearTimeout(cloudSyncDebounceTimer);
+      saves.push(saveCurrentResumeToCloud());
+    }
+    if (ownsPendingChanges('jobease_profile_cloud_dirty') && !['PROFILE_SYNC_CONFLICT', 'SYNC_BASELINE_REQUIRED'].includes(cloudErrors.get('profile')?.code)) {
+      clearTimeout(profileSyncDebounceTimer);
+      saves.push(saveCurrentMasterProfileToCloud());
+    }
+    await Promise.allSettled(saves);
+  })().catch(error => {
+    if (current() && error.code !== 'STALE_SYNC') cloudErrors.set('read', error);
+  }).finally(() => {
+    cloudRefreshPromise = null;
+    if (current()) updateCloudSyncStatus();
+  });
+  return cloudRefreshPromise;
+}
 
 /**
  * Initialize Clerk, Supabase, and the current user's workspace.
  */
 async function handleAuthInit() {
+  if (!syncListenersBound) {
+    syncListenersBound = true;
+    window.addEventListener('online', () => {
+      if (cloudAuth.isAuthConfigured()) reconcileCloudState();
+      else handleAuthInit();
+    });
+    window.addEventListener('offline', updateCloudSyncStatus);
+    window.addEventListener('focus', reconcileCloudState);
+    window.addEventListener('storage', event => {
+      if (activeStorageUserId && event.key?.startsWith('jobease:' + activeStorageUserId + ':')) reconcileCloudState();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') reconcileCloudState();
+    });
+    cloudRefreshTimer = setInterval(() => {
+      if (document.visibilityState === 'visible') reconcileCloudState();
+    }, 30000);
+  }
   const authReady = await cloudAuth.initSupabase();
   if (!authReady) {
     updateAuthUI(null);
@@ -6802,6 +6867,7 @@ async function handleAuthInit() {
 function teardownAuthAndSync(event) {
   flushPendingLocalSave();
   if (event?.persisted) return;
+  clearInterval(cloudRefreshTimer);
   if (cloudSyncDebounceTimer) clearTimeout(cloudSyncDebounceTimer);
   if (profileSyncDebounceTimer) clearTimeout(profileSyncDebounceTimer);
   if (authStateUnsubscribe) authStateUnsubscribe();
@@ -6860,6 +6926,7 @@ function updateAuthUI(user) {
     if (elements.btnDropdownSignin) elements.btnDropdownSignin.style.display = 'flex';
     if (elements.btnDropdownSignout) elements.btnDropdownSignout.style.display = 'none';
   }
+  if (user && cloudHydrated) updateCloudSyncStatus();
 }
 
 function parseStoredJson(key) {
@@ -6904,6 +6971,7 @@ function clearClaimedLegacyWorkspace(userId) {
 }
 
 function restoreWorkspaceFromActiveStorage() {
+  pendingResumeCreationId = null;
   workspaceGeneration += 1;
   resumeLocalRevision += 1;
   profileLocalRevision += 1;
@@ -6944,7 +7012,7 @@ function restoreWorkspaceFromActiveStorage() {
     : (Array.isArray(currentResume.enabledSections) ? currentResume.enabledSections : [...ALL_SECTION_IDS, ...customIds]);
   currentEnabledSections = candidateEnabled.filter(id => validSectionIds.has(id));
 
-  currentFont = getAppStorageItem('jobease_font') || 'lmodern';
+  currentFont = getStoredResumeFont();
   currentPaperSize = getAppStorageItem('jobease_paper_size') || 'a4';
   spacingState = {
     ...SPACING_PRESETS.standard,
@@ -6974,6 +7042,7 @@ function applyWorkspaceToUI() {
 }
 
 function activateFreshResumeWorkspace(resume = SAMPLE_RESUMES.fullstack) {
+  pendingResumeCreationId = null;
   workspaceGeneration += 1;
   resumeLocalRevision += 1;
   resumeSaveChain = Promise.resolve();
@@ -6984,17 +7053,20 @@ function activateFreshResumeWorkspace(resume = SAMPLE_RESUMES.fullstack) {
   currentEnabledSections = [...ALL_SECTION_IDS];
   currentSectionTitles = { ...DEFAULT_SECTION_TITLES };
   spacingState = { ...SPACING_PRESETS.standard };
-  currentFont = 'lmodern';
+  currentFont = DEFAULT_RESUME_FONT;
   currentPaperSize = 'a4';
   applyWorkspaceToUI();
   saveProfileToStorage(false, { sync: false, markDirty: false });
   removeAppStorageItem('jobease_cloud_dirty');
 }
 
-async function handleSignedInUser(user, showWelcome) {
-  if (!user || (activeAuthUserId === user.id && activeStorageUserId === user.id)) return;
+async function handleSignedInUser(user, showWelcome, retry = false) {
+  if (!user || (!retry && activeAuthUserId === user.id && activeStorageUserId === user.id)) return;
 
   const transitionGeneration = ++authTransitionGeneration;
+  cloudHydrated = false;
+  cloudErrors.clear();
+  syncingCloudParts.clear();
   resumeSaveChain = Promise.resolve();
   profileSaveChain = Promise.resolve();
   flushPendingLocalSave();
@@ -7111,6 +7183,8 @@ async function handleSignedInUser(user, showWelcome) {
     if (!isAuthTransitionCurrent(transitionGeneration, user.id)) return;
     updateVaultStoredBadge();
     updateAuthUI(user);
+    cloudHydrated = true;
+    updateCloudSyncStatus();
     if (showWelcome) showToast(`Welcome, ${user.displayName || user.email || 'back'}!`, 'success');
   } catch (error) {
     if (!isAuthTransitionCurrent(transitionGeneration, user.id)) return;
@@ -7119,6 +7193,10 @@ async function handleSignedInUser(user, showWelcome) {
     showToast('Signed in, but cloud data could not be loaded: ' + error.message, 'error');
   } finally {
     if (transitionGeneration === authTransitionGeneration) suppressCloudSync = false;
+    if (transitionGeneration === authTransitionGeneration && cloudHydrated) {
+      if (isAppStorageDirty('jobease_cloud_dirty')) syncResumeToCloudDebounced();
+      if (isAppStorageDirty('jobease_profile_cloud_dirty')) syncMasterProfileToCloudDebounced();
+    }
   }
 }
 
@@ -7129,6 +7207,9 @@ function isAuthTransitionCurrent(generation, userId) {
 }
 
 function handleSignedOutUser() {
+  cloudHydrated = false;
+  cloudErrors.clear();
+  syncingCloudParts.clear();
   if (!activeAuthUserId && !activeStorageUserId) {
     updateAuthUI(null);
     return;
@@ -7170,7 +7251,7 @@ function getResumeSyncFingerprint(resume, options) {
     enabledSections: options.enabledSections || [],
     sectionTitles: options.sectionTitles || {},
     spacingConfig: options.spacingConfig || {},
-    font: options.font || 'lmodern',
+    font: options.font || DEFAULT_RESUME_FONT,
     paperSize: options.paperSize || 'a4'
   });
 }
@@ -7183,12 +7264,13 @@ function getStoredResumeSyncFingerprint() {
     enabledSections: parseStoredJson('jobease_enabled_sections') || storedResume.enabledSections || [],
     sectionTitles: parseStoredJson('jobease_section_titles') || storedResume.sectionTitles || {},
     spacingConfig: parseStoredJson('jobease_spacing') || {},
-    font: getAppStorageItem('jobease_font') || 'lmodern',
+    font: getStoredResumeFont(),
     paperSize: getAppStorageItem('jobease_paper_size') || 'a4'
   });
 }
 
 async function saveCurrentResumeToCloud(overrides = {}) {
+  if (overrides.forceNew && !overrides.creationId) overrides = { ...overrides, creationId: crypto.randomUUID() };
   const context = {
     userId: activeStorageUserId,
     workspaceGeneration,
@@ -7210,8 +7292,21 @@ function enqueueResumeSave(resumeSnapshot, options, context) {
       finalOptions.resumeId = cloudAuth.getActiveCloudResumeId();
       finalOptions.expectedVersion = cloudAuth.getActiveCloudResumeVersion();
     }
-
-    const record = await cloudAuth.saveResumeToCloud(resumeSnapshot, finalOptions);
+    if (!finalOptions.resumeId && !finalOptions.creationId) {
+      pendingResumeCreationId ||= crypto.randomUUID();
+      finalOptions.creationId = pendingResumeCreationId;
+    }
+    let record;
+    try {
+      record = await cloudAuth.saveResumeToCloud(resumeSnapshot, finalOptions);
+    } catch (error) {
+      if (error.createdResume && isResumeContextCurrent(context, false)) {
+        setActiveResumeContext(error.createdResume.id, error.createdResume.version);
+        saveProfileToStorage(false, { sync: false, markDirty: false });
+        markAppStorageDirty('jobease_cloud_dirty');
+      }
+      throw error;
+    }
     if (isResumeContextCurrent(context, false)) {
       const resumeChanged = activeDraftResumeId !== record.id;
       const sourceDirtyToken = getAppStorageItem('jobease_cloud_dirty');
@@ -7234,7 +7329,8 @@ function enqueueResumeSave(resumeSnapshot, options, context) {
     return record;
   };
 
-  const save = resumeSaveChain.then(run, run);
+  const execute = () => trackCloudSave('resume', () => isResumeContextCurrent(context, false), run);
+  const save = resumeSaveChain.then(execute, execute);
   resumeSaveChain = save.catch(() => {});
   return save;
 }
@@ -7250,6 +7346,26 @@ function createStaleSyncError() {
   const error = new Error('A newer workspace replaced this pending save.');
   error.code = 'STALE_SYNC';
   return error;
+}
+
+async function trackCloudSave(part, current, save) {
+  if (!current()) throw createStaleSyncError();
+  const operation = Symbol(part);
+  syncingCloudParts.set(part, operation);
+  updateCloudSyncStatus();
+  try {
+    const record = await save();
+    if (current()) cloudErrors.delete(part);
+    return record;
+  } catch (error) {
+    if (current() && error.code !== 'STALE_SYNC') cloudErrors.set(part, error);
+    throw error;
+  } finally {
+    if (syncingCloudParts.get(part) === operation) {
+      syncingCloudParts.delete(part);
+      updateCloudSyncStatus();
+    }
+  }
 }
 
 function syncResumeToCloudDebounced() {
@@ -7274,15 +7390,11 @@ function syncResumeToCloudDebounced() {
     try {
       await enqueueResumeSave(resumeSnapshot, optionsSnapshot, context);
       if (isResumeContextCurrent(context)) {
-        const hasPendingChanges = isAppStorageDirty('jobease_cloud_dirty');
-        if (elements.cloudSyncLabel) elements.cloudSyncLabel.textContent = hasPendingChanges ? 'Local Changes Pending' : 'Cloud Synced';
-        if (elements.cloudSyncIcon) elements.cloudSyncIcon.textContent = hasPendingChanges ? 'cloud_upload' : 'cloud_done';
+        updateCloudSyncStatus();
       }
     } catch (error) {
       if (error.code === 'STALE_SYNC') return;
       console.warn('Cloud sync error:', error);
-      if (elements.cloudSyncLabel) elements.cloudSyncLabel.textContent = error.code === 'SYNC_CONFLICT' ? 'Sync Conflict' : 'Sync Failed';
-      if (elements.cloudSyncIcon) elements.cloudSyncIcon.textContent = 'cloud_off';
     }
   }, 1500);
 }
@@ -7295,6 +7407,7 @@ function syncMasterProfileToCloudDebounced() {
     userId: activeStorageUserId,
     workspaceGeneration,
     revision: profileLocalRevision,
+    authGeneration: authTransitionGeneration,
     dirtyToken: getAppStorageItem('jobease_profile_cloud_dirty')
   };
   const profileSnapshot = JSON.parse(JSON.stringify(masterProfile));
@@ -7306,7 +7419,6 @@ function syncMasterProfileToCloudDebounced() {
     } catch (error) {
       if (error.code === 'STALE_SYNC') return;
       console.warn('Master Profile sync error:', error);
-      if (elements.cloudSyncLabel) elements.cloudSyncLabel.textContent = error.code === 'PROFILE_SYNC_CONFLICT' ? 'Profile Conflict' : 'Sync Failed';
     }
   }, 1500);
 }
@@ -7316,6 +7428,7 @@ function saveCurrentMasterProfileToCloud() {
     userId: activeStorageUserId,
     workspaceGeneration,
     revision: profileLocalRevision,
+    authGeneration: authTransitionGeneration,
     dirtyToken: getAppStorageItem('jobease_profile_cloud_dirty')
   };
   return enqueueProfileSave(JSON.parse(JSON.stringify(masterProfile)), context);
@@ -7338,7 +7451,8 @@ function enqueueProfileSave(profileSnapshot, context) {
     return record;
   };
 
-  const save = profileSaveChain.then(run, run);
+  const execute = () => trackCloudSave('profile', () => isProfileContextCurrent(context, false), run);
+  const save = profileSaveChain.then(execute, execute);
   profileSaveChain = save.catch(() => {});
   return save;
 }
@@ -7346,7 +7460,7 @@ function enqueueProfileSave(profileSnapshot, context) {
 function isProfileContextCurrent(context, requireSameRevision = true) {
   return !!context.userId &&
     context.userId === activeStorageUserId &&
-    context.workspaceGeneration === workspaceGeneration &&
+    context.authGeneration === authTransitionGeneration &&
     (!requireSameRevision || context.revision === profileLocalRevision);
 }
 
@@ -7369,23 +7483,17 @@ async function forceCloudSync() {
 
   try {
     showToast('Syncing resume and Master Profile...', 'info');
-    await saveCurrentResumeToCloud();
+    const saves = [saveCurrentResumeToCloud()];
+    if (masterProfile) saves.push(saveCurrentMasterProfileToCloud());
+    const results = await Promise.allSettled(saves);
     actionContext.resumeId = activeDraftResumeId;
     if (!isCloudActionCurrent(actionContext, true)) return;
-    if (masterProfile) {
-      const profileContext = {
-        userId: activeStorageUserId,
-        workspaceGeneration,
-        revision: profileLocalRevision,
-        dirtyToken: getAppStorageItem('jobease_profile_cloud_dirty')
-      };
-      await enqueueProfileSave(JSON.parse(JSON.stringify(masterProfile)), profileContext);
-    }
-    if (!isCloudActionCurrent(actionContext, true)) return;
+    const failed = results.find(result => result.status === 'rejected');
+    if (failed) throw failed.reason;
+    cloudErrors.delete('read');
     const hasPendingChanges = isAppStorageDirty('jobease_cloud_dirty') ||
       isAppStorageDirty('jobease_profile_cloud_dirty');
-    if (elements.cloudSyncLabel) elements.cloudSyncLabel.textContent = hasPendingChanges ? 'Local Changes Pending' : 'Cloud Synced';
-    if (elements.cloudSyncIcon) elements.cloudSyncIcon.textContent = hasPendingChanges ? 'cloud_upload' : 'cloud_done';
+    updateCloudSyncStatus();
     showToast(
       hasPendingChanges
         ? 'The saved snapshot synced, but newer local changes are still pending.'
@@ -7394,7 +7502,7 @@ async function forceCloudSync() {
     );
   } catch (error) {
     if (!isCloudActionCurrent(actionContext, true)) return;
-    if (elements.cloudSyncLabel) elements.cloudSyncLabel.textContent = error.code === 'SYNC_CONFLICT' ? 'Sync Conflict' : 'Sync Failed';
+    updateCloudSyncStatus();
     if (error.code === 'SYNC_CONFLICT') {
       const saveCopy = confirm('This resume changed on another device. Save your local version as a new cloud copy?');
       if (saveCopy) {
@@ -7418,6 +7526,8 @@ async function forceCloudSync() {
             masterProfile = cloudProfile.master_profile;
             saveMasterProfileToStorage(false, { sync: false, markDirty: false });
             removeAppStorageItem('jobease_profile_cloud_dirty');
+            cloudErrors.delete('profile');
+            updateCloudSyncStatus();
             updateVaultStoredBadge();
             showToast('Reloaded the cloud Master Profile.', 'success');
             return;
@@ -7635,6 +7745,7 @@ async function loadCloudResume(resumeId, options = {}) {
 
     workspaceGeneration += 1;
     resumeLocalRevision += 1;
+    pendingResumeCreationId = null;
     resumeSaveChain = Promise.resolve();
     setActiveResumeContext(resumeId, cloudRecord.version || 1);
     currentResume = cloudRecord.resume_data;
@@ -7662,7 +7773,8 @@ async function loadCloudResume(resumeId, options = {}) {
         currentSectionTitles[section.id] = section.title;
       }
     });
-    currentFont = cloudRecord.font || 'lmodern';
+    currentFont = resolveResumeFont(cloudRecord.font);
+    if (cloudRecord.font) setAppStorageItem('jobease_font_user_explicit', 'true');
     currentPaperSize = cloudRecord.paper_size === 'letter' ? 'letter' : 'a4';
     spacingState = {
       ...SPACING_PRESETS.standard,
@@ -7680,11 +7792,13 @@ async function loadCloudResume(resumeId, options = {}) {
     check1PageGuardrail();
     saveProfileToStorage(false, { sync: false, markDirty: false });
     removeAppStorageItem('jobease_cloud_dirty');
-    closeModal(elements.cloudResumesModal);
+    cloudErrors.delete('resume');
+    updateCloudSyncStatus();
+    if (!options.background) closeModal(elements.cloudResumesModal);
 
     if (!options.silent) showToast(`Loaded "${cloudRecord.name || 'Cloud Resume'}".`, 'success');
 
-    if (currentJD && currentJD.length > 20) {
+    if (!options.background && currentJD && currentJD.length > 20) {
       evaluateMatch();
     }
     return cloudRecord;
@@ -7698,7 +7812,7 @@ async function loadCloudResume(resumeId, options = {}) {
     showToast('Failed to load resume: ' + err.message, 'error');
     return null;
   } finally {
-    suppressCloudSync = previousSuppression;
+    if (loadContext.transitionGeneration === authTransitionGeneration) suppressCloudSync = previousSuppression;
   }
 }
 
@@ -7797,14 +7911,6 @@ async function createNewCloudResume() {
     showToast('Failed to create new resume: ' + err.message, 'error');
   }
 }
-
-// ==========================================================================
-// 1-Click AI Auto-Optimize Engine Controller
-// ==========================================================================
-
-/**
- * Trigger AI Auto-Optimize Engine
- */
 
 function capitalize(str) {
   if (!str) return '';

@@ -35,7 +35,8 @@ const MIME_TYPES = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
-  '.ico': 'image/x-icon'
+  '.ico': 'image/x-icon',
+  '.otf': 'font/otf'
 };
 
 const JSON_API_ROUTES = new Set([
@@ -133,7 +134,7 @@ const server = http.createServer(async (req, res) => {
         } else if (body.action === 'prepare') {
           sendJson(res, 200, { success: true, proposal: prepareDraft(body.token, body.text, resume, jobDescription) });
         } else if (['preview', 'apply'].includes(body.action)) {
-          const result = applyReviewedChanges(resume, jobDescription, body.selections);
+          const result = applyReviewedChanges(resume, jobDescription, body.selections, body.pendingTokens);
           sendJson(res, 200, { success: true, ...result, scoreAfter: result.analysis.matchScore });
         } else sendJson(res, 400, { error: 'Unknown review action.' });
       } catch (error) {
@@ -206,7 +207,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && pathname === '/api/export-latex') {
       const body = await readJsonBody(req);
       const resume = body.resume || body;
-      const font = body.font || (body.options && body.options.font) || 'lmodern';
+      const font = body.font || body.options?.font;
       const spacing = body.spacing || (body.options && body.options.spacing) || {};
       const paperSize = body.paperSize || (body.options && body.options.paperSize) || 'a4';
       const sectionOrder = body.sectionOrder || (body.options && body.options.sectionOrder) || null;
@@ -222,7 +223,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && pathname === '/api/compile') {
       const body = await readJsonBody(req);
       const resume = body.resume || body;
-      const font = body.font || (body.options && body.options.font) || 'lmodern';
+      const font = body.font || body.options?.font;
       const spacing = body.spacing || (body.options && body.options.spacing) || {};
       const paperSize = body.paperSize || (body.options && body.options.paperSize) || 'a4';
       const sectionOrder = body.sectionOrder || (body.options && body.options.sectionOrder) || null;

@@ -6,6 +6,9 @@ import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
 import { spawn } from 'node:child_process';
+import { FONT_PACKAGES, latexSectionShape, resolveResumeFont } from '../public/js/resumeFonts.js';
+
+export { FONT_PACKAGES };
 
 /**
  * Escapes LaTeX special characters to prevent compilation failures.
@@ -34,16 +37,6 @@ export function escapeLatex(text) {
   return text.replace(/[\\&%$#_{}~^]/g, match => conversions[match] || match);
 }
 
-export const FONT_PACKAGES = {
-  charter: '\\usepackage{charter}',
-  lmodern: '\\usepackage{lmodern}',
-  sourcesanspro: '\\usepackage[default]{sourcesanspro}',
-  inter: '\\usepackage[default]{inter}',
-  palatino: '\\usepackage{mathpazo}',
-  times: '\\usepackage{newtxtext}',
-  roboto: '\\usepackage[default]{roboto}'
-};
-
 /**
  * Renders normalized Resume JSON into a complete .tex document.
  * Matches user's exact default LaTeX resume template with custom macros.
@@ -52,15 +45,15 @@ export const FONT_PACKAGES = {
  * @returns {string} - Formatted LaTeX source code
  */
 export function generateLatexResume(resumeData, options = {}) {
-  const fontKey = (options && options.font) || 'lmodern';
-  const fontPackage = fontKey === 'lmodern' ? '\\usepackage{lmodern}' : (FONT_PACKAGES[fontKey] || '\\usepackage{lmodern}');
+  const selectedFont = resolveResumeFont(options?.font);
+  const fontPackage = FONT_PACKAGES[selectedFont];
   const paperSize = options.paperSize === 'letter' ? 'letterpaper' : 'a4paper';
 
   const secTitles = (options && options.sectionTitles) || resumeData.sectionTitles || {};
   const getSecTitle = (id, fallback) => secTitles[id] || fallback;
 
   const pi = resumeData.personalInfo || {};
-  const name = escapeLatex(pi.name || 'Alex Rivera');
+  const name = escapeLatex(pi.name || '');
   const email = escapeLatex(pi.email || '');
   const phone = escapeLatex(pi.phone || '');
   const location = escapeLatex(pi.location || '');
@@ -85,14 +78,13 @@ export function generateLatexResume(resumeData, options = {}) {
   const row2Str = row2.join(' $|$ \n  ');
 
   const titleLine = pi.title ? escapeLatex(pi.title) : '';
-  let subtitleBlock = '';
-  if (titleLine) {
-    subtitleBlock = `\n  \\small \\textit{${titleLine}} \\\\`;
+  let headerBlock = `% Header\n\\begin{center}`;
+  if (name) {
+    headerBlock += `\n  \\textbf{\\Huge ${name}} \\\\ \\vspace{1pt}`;
   }
-
-  let headerBlock = `% Header
-\\begin{center}
-  \\textbf{\\Huge \\scshape ${name}} \\\\ \\vspace{1pt}${subtitleBlock}`;
+  if (titleLine) {
+    headerBlock += `\n  \\small \\textit{${titleLine}} \\\\`;
+  }
   if (row1Str) {
     headerBlock += `\n  \\small ${row1Str} \\\\`;
   }
@@ -465,7 +457,7 @@ ${fontPackage}
 \\usepackage{titlesec}
 \\usepackage[usenames,dvipsnames]{color}
 \\usepackage{enumitem}
-\\usepackage[pdftex]{hyperref}
+\\usepackage{hyperref}
 \\usepackage{fancyhdr}
 \\usepackage{graphicx}
 
@@ -493,11 +485,11 @@ ${fontPackage}
 %---------------------------
 % Section formatting
 \\titleformat{\\section}
-  {\\vspace{${secVspaceTop}}\\scshape\\bfseries\\raggedright\\large}
+  {\\vspace{${secVspaceTop}}\\normalfont${latexSectionShape(selectedFont)}\\raggedright\\large}
   {}
   {0em}
   {}
-  [\\color{black}\\titlerule[${dividerThickness}pt]\\vspace{${secVspaceBottom}}]
+  [{\\color{black}\\titlerule[${dividerThickness}pt]\\vspace{${secVspaceBottom}}}]
 
 %---------------------------
 % Custom Commands
