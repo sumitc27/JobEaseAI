@@ -1,16 +1,54 @@
 # JobEaseAI Project Master Reference
 
-Last verified: 2026-11-15
+Updated on 2026-12-11.
 
-## Purpose
+## Current implementation
 
-This document records the verified state of JobEaseAI, including the implemented Clerk authentication and cross-device sync architecture. Use it as the working reference before changing authentication, persistence, resume schemas, or cloud synchronization.
+The sections here describe the current source code. The dated implementation notes later in this file preserve earlier audits and release history. Use the [README](README.md) for installation and the [deployment checklist](DEPLOYMENT_CHECK.md) for live-service verification.
 
-The implementation status below is the current source of truth. Sections explicitly labeled "Pre-Clerk Baseline" preserve the original audit findings for historical context.
+### Authentication and cloud access
 
-No values from the real `.env` file are included here. Never add secret keys, session tokens, private user data, or production credentials to this file.
+Clerk manages identity. The Supabase client supplies the Clerk session token through its `accessToken()` callback. The token must contain `role=authenticated` and a `sub` matching the current Clerk user. A token missing these claims is refreshed once with `skipCache`. Persistent claim problems raise `CLOUD_AUTH_CONFIGURATION` and display **Cloud Setup Required**.
 
-## Current ATS Scoring and Recommendation Contract
+| Table | Ownership and contents |
+| --- | --- |
+| `public.resumes` | UUID record ID, Clerk `user_id`, resume JSON, layout settings, name, timestamps, and optimistic `version` |
+| `public.user_profiles` | Clerk `user_id`, Master Profile Vault JSON, timestamps, and optimistic `version` |
+
+Apply [001](migrations/001_clerk_sync.sql), [002](migrations/002_default_resume_font.sql), and [003](migrations/003_repair_cloud_access.sql) in order. Migration 001 guards legacy account ownership and schema compatibility. Migration 002 sets the font default. Migration 003 grants authenticated schema/table access and adds restrictive ownership policies alongside existing policies.
+
+Activate Clerk's native Supabase integration in the environment matching the website's publishable key, then register the displayed Clerk domain in the matching Supabase project's third-party provider settings. The README includes the manual session-claim procedure. Successful deployment requires recording that these dashboard settings and SQL migrations were applied to the live project.
+
+### Save and refresh behavior
+
+- Local resume edits are marked dirty immediately, saved to browser storage after about 400 ms, and queued for cloud save after a further 1.5-second debounce. Vault saves write local storage immediately and use the same cloud debounce.
+- Resume and Vault queues serialize their own writes and track optimistic versions. Saving one resource can proceed independently of the other.
+- Visible tabs reconcile every 30 seconds and on focus, reconnect, and relevant storage changes. Opening the Vault requests reconciliation before rendering.
+- Clean resumes accept newer cloud versions. Vault refresh waits while its editor is open. Dirty data uses version checks, and conflicts preserve local edits for explicit resolution.
+- New resume retries reuse a generated ID. Identical cloud content can satisfy a retry after a lost response. Different content produces a conflict.
+- Layout settings are saved with each resume. Vault queue validity follows the account/auth transition and survives switching between that account's resumes.
+- The shared indicator reports **Cloud Synced**, **Local Changes Pending**, **Syncing...**, offline state, **Sync Failed — Retrying**, **Sync Conflict**, or **Cloud Setup Required**.
+- Table/schema permission errors are classified as `CLOUD_PERMISSION_DENIED` and point to migration 003. Configuration errors wait for corrective setup and a fresh sign-in or explicit sync attempt.
+
+### Suggestions and resume typography
+
+**Evaluate Match & Tailor Resume** returns a deterministic score plus signed recommendations. The label directly below the button identifies the provider/model, including heuristic supplementation. The shared prompt includes the JD, enabled resume content, and source evidence. Experience and project cards identify their exact source bullet and related JD requirement.
+
+Inline actions support editing, saving, and confirming each suggestion. Apply requests include `pendingTokens`. The server returns `remainingSuggestions` with signatures bound to the updated resume, allowing successive application while preserving other pending edits.
+
+The default `computer-modern` preset uses bundled Latin Modern Roman, bold names and entry headings, small-cap section titles, and italic dates/technology stacks. Names preserve typed capitalization. Standard, custom, and continued section headings share a size. Browser and server LaTeX generation use `public/js/resumeFonts.js`.
+
+### Verification record
+
+The last implementation run passed 78 baseline checks and 39 regression tests, totaling 117. Tests include token-role refresh, missing-role diagnostics, database permission errors, optimistic profile baselines, retry identity, suggestion retention, scoring, Vault operations, and print settings.
+
+Isolated browser checks exercised cloud hydration, autosave, Vault retry, remote refresh, offline recovery, and conflicting edits with a simulated authenticated database. Migration 003 was applied twice on a temporary PostgreSQL runtime and checked for per-user access and anonymous denial.
+
+The latest reported live error identifies a Clerk token missing the Supabase role. Applying the repair to the user's live Supabase project and verifying a fresh signed-in session remain pending confirmation.
+
+## Dated implementation notes
+
+## ATS scoring notes from 2026-11-15
 
 Implemented on 2026-11-15 following approval of deterministic scoring and evidence-based recommendation review.
 

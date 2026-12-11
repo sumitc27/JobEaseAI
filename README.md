@@ -35,6 +35,8 @@ JobEaseAI separates structured resume data from presentation so a resume can be 
 - Supports selective application of summary, skill, experience, and project changes.
 - Falls back to the deterministic heuristic engine when cloud AI providers are unavailable.
 
+The shared prompt includes the pasted JD, enabled resume content, and the scorer's source evidence. It asks for factual rewrites linked to specific existing bullets and quoted job requirements. The [prompt builder](services/aiEngine.js) and [suggestion validation](services/suggestionPolicy.js) define the current contract.
+
 ### Scoring and evidence-aware recommendations
 
 The score is JobEaseAI's resume-to-job match estimate, not a score issued by an external ATS. Scoring version `ats-1.0.0` preserves the four weights: hard-skills coverage **45%**, experience depth **25%**, quantifiable impact **15%**, and domain-word coverage **15%**. The rounded score is bounded to **15–98**. Skill matching uses text boundaries, and excluded sections, URLs, and editor metadata do not contribute matches.
@@ -43,7 +45,7 @@ All providers use the same server-calculated score and skill classifications. Ed
 
 #### Applying a suggestion
 
-1. Paste the job description and select **Evaluate Match & Tailor Resume**.
+1. Paste the job description and select **Evaluate Match & Tailor Resume**. The label directly below the button identifies the provider and model that returned the recommendations. It includes the built-in heuristic when used.
 2. Find the role or project on the card. Compare the quoted job requirement with your current wording and the suggested change.
 3. To change the wording, choose **Edit**, enter one resume bullet, and select **Save edit**. When a card asks for more detail, the editor opens with your current wording.
 4. Choose **Confirm and apply** when the wording accurately describes your work. For a skill you have used, choose **Confirm and add skill**. The preview and match score update after the change. Remaining suggestions and pending edits stay available so you can apply them one by one.
@@ -74,8 +76,11 @@ The current scorer uses a fixed technical vocabulary and simple metric/word chec
 - Compiles locally with Tectonic when the binary is available.
 - Exports source for use in Overleaf or another LaTeX environment.
 - Browser PDF export waits for fonts to load, then prints using the selected page layout and preview content padding. In the browser print dialog, use **Save as PDF**, 100% scale, and disable browser headers and footers for the closest match to the preview.
+- Names display exactly as entered, including uppercase, lowercase, and mixed case. Built-in, custom, and continued section headings share the same size.
 - The default **Computer Modern** preset uses Latin Modern Roman for body text, bold for names and entry headings, small caps for section titles, and italics for dates and technology stacks. **Section line thickness** adjusts divider rules from 0 to 2 pt, including fully hidden lines at 0 pt. The selected thickness also carries through to LaTeX output.
 - Achievements and certifications can include a separate URL and editable link label. When a URL is present, the preview and LaTeX output show an underlined label after a `|` separator.
+
+The font picker also offers Latin Modern Roman, Charter, EB Garamond, Libre Baskerville, Palatino, Times New Roman, Source Sans, Inter, Lato, and Roboto. The [shared font catalog](public/js/resumeFonts.js) maps each choice to its LaTeX package.
 
 ## Architecture
 
@@ -144,19 +149,45 @@ Never expose a Clerk secret key, a Supabase secret/service-role key, or an AI pr
 
 ### 3. Configure Clerk and Supabase
 
-1. Enable the desired Clerk sign-in methods and activate Clerk's native Supabase integration.
-2. In Supabase, add Clerk under **Authentication → Sign In / Providers → Third-party**.
-3. In the Supabase SQL editor, run the [schema migration](migrations/001_clerk_sync.sql), then the [default font migration](migrations/002_default_resume_font.sql) and the [cloud access repair](migrations/003_repair_cloud_access.sql).
-4. Add `http://localhost:3000` to the Clerk development origins.
-5. Keep Row Level Security enabled; the migration owns resume and profile rows by the Clerk user ID.
+1. Select the Clerk application and environment matching the website's `CLERK_PUBLISHABLE_KEY`. Use the development instance for a `pk_test_` key and the production instance for a `pk_live_` key.
+2. Open the [Clerk Supabase integration setup](https://dashboard.clerk.com/setup/supabase), select **Activate Supabase integration**, and copy the Clerk domain displayed there.
+3. Open the Supabase project matching `SUPABASE_URL`. Under **Authentication > Sign In / Providers > Third-party**, select **Add provider > Clerk**, enter the copied domain, and save.
+4. Run the SQL files in order in that project's SQL editor.
 
-The editor still works in local guest mode if Clerk/Supabase are not configured, but sign-in and cross-device sync will be unavailable.
+   | Order | Migration | Purpose |
+   | --- | --- | --- |
+   | 1 | [001_clerk_sync.sql](migrations/001_clerk_sync.sql) | Tables, Clerk ownership, optimistic versions, timestamps, grants, and RLS |
+   | 2 | [002_default_resume_font.sql](migrations/002_default_resume_font.sql) | Default font for new cloud records |
+   | 3 | [003_repair_cloud_access.sql](migrations/003_repair_cloud_access.sql) | Authenticated schema/table access and enforced ownership for both tables |
 
-### Resolve cloud permission errors
+5. Add the website origin to the matching Clerk instance. For local development, use `http://localhost:3000` and the same value for `APP_ORIGIN`.
+6. Sign out of JobEaseAI, reload the page, and sign in again to obtain a fresh token. Confirm that the resume list loads, a resume saves, and Vault changes upload.
 
-If the website reports a table permission error, run [003_repair_cloud_access.sql](migrations/003_repair_cloud_access.sql) in the SQL editor of the Supabase project used by the website. The transaction restores authenticated table and schema grants and enforces Clerk ownership through row-level security policies. If the owner columns still use a legacy UUID schema, apply the account-mapping process described by migration 001 first.
+The integration adds `"role": "authenticated"` to Clerk session tokens. Supabase verifies the token, and the ownership policies compare its `sub` claim with each row's `user_id`. Follow the [Clerk integration guide](https://clerk.com/docs/guides/development/integrations/databases/supabase) for the dashboard configuration.
 
-The Clerk session token must include `role: authenticated`. Activate the native Supabase integration in the Clerk instance used by this website and register its Clerk domain under Supabase Authentication ? Third-party providers. Sign out and sign in after changing the integration, then reload the website. A missing role produces **Cloud Setup Required** with integration instructions. Table grant errors point to the repair migration.
+Guest workspaces use browser storage. Clerk and Supabase configuration enables account sign-in and cloud synchronization.
+
+### Resolve cloud access errors
+
+| Message | Resolution |
+| --- | --- |
+| Clerk session is missing the Supabase authenticated role | Activate the integration in the Clerk instance matching the website's key, register its domain in Supabase, and sign out and in again. Follow the manual claims procedure below if needed. |
+| Permission denied for table `resumes` or `user_profiles`, or schema `public` | Run [003_repair_cloud_access.sql](migrations/003_repair_cloud_access.sql) in the project matching `SUPABASE_URL`, then reload and retry. |
+| Owner column uses a legacy UUID schema | Follow migration 001's account-mapping instructions for existing rows before applying the Clerk schema. |
+| Resume or Master Profile changed on another device | Resolve **Sync Conflict** by loading the cloud copy or using the available resume-copy recovery action. |
+| Version baseline is missing | Load the cloud resume or Vault before saving it. |
+
+If the integration is already active and the role error persists, open **Clerk > Sessions > Customize session token**. Merge this property into the existing JSON in the **Claims** editor and save.
+
+```json
+{
+  "role": "authenticated"
+}
+```
+
+Sign out of JobEaseAI, reload, and sign in again. The app retries a cached token once using `skipCache` before reporting **Cloud Setup Required**. Dashboard changes must target the same Clerk environment and Supabase project as the running website. The [Supabase Clerk guide](https://supabase.com/docs/guides/auth/third-party/clerk#manually-configuring-your-clerk-instance) and [Clerk session-token guide](https://clerk.com/docs/guides/sessions/customize-session-tokens) describe the manual claim configuration.
+
+The SQL migrations and Clerk token configuration address separate parts of access. Apply the SQL from an authorized Supabase SQL editor session and track execution in each environment. The [deployment verification document](DEPLOYMENT_CHECK.md) includes the live acceptance checks.
 
 ### 4. Start the development server
 
@@ -192,6 +223,10 @@ The suite includes **78 baseline verification checks and 39 regression tests**, 
 - Resume and Vault updates use optimistic versions to detect concurrent edits.
 - A conflict can be resolved by loading the cloud copy or saving the local draft as a separate copy.
 - The app attempts to flush pending edits before sign-out, navigation, workspace switching, and page unload.
+
+The sync indicator covers both resume and Vault saves. Temporary transfer failures retry on reconnect and during background checks. Configuration errors display **Cloud Setup Required**. Concurrent edits display **Sync Conflict**.
+
+Visible tabs check for remote updates every 30 seconds and on window focus. Vault refresh waits while its editor is open. Pending suggestion drafts survive an applied recommendation.
 
 For the detailed data model, security boundary, migration notes, and test matrix, see [`master.md`](master.md).
 

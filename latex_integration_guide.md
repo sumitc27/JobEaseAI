@@ -1,16 +1,31 @@
 # LaTeX Resume Generation Pipeline
 
-This document outlines the architecture and implementation for compiling user resume data (JSON) into a formatted PDF using LaTeX.
+## Current application pipeline
 
-## 1. System Architecture
+The browser editor runs vanilla JavaScript and calls the native Node HTTP server in `server.js`. Local editing updates the HTML preview. The **Export 1-Page PDF** action uses browser printing after fonts and layout are ready.
 
-1.  **Frontend (Next.js):** Maintains the resume state as a JSON object. Edits are debounced (delayed by ~800ms) before sending a POST request to the backend.
-2.  **Backend (FastAPI):** Receives the JSON data.
-3.  **Templating (Jinja2):** Injects the JSON data into a `.tex` template.
-4.  **Compilation (Tectonic):** A headless, lightweight TeX engine compiles the `.tex` file into a PDF in a temporary, isolated directory.
-5.  **Response:** The backend returns the raw PDF binary stream to the frontend for display.
+For LaTeX output, the browser sends the active resume and layout settings to the following endpoints.
 
-## 2. Prerequisites & Dependencies
+| Endpoint | Behavior |
+| --- | --- |
+| `POST /api/export-latex` | Calls `services/latexGenerator.js` and returns `texSource` |
+| `POST /api/compile` | Uses supplied `texSource` or generates it, then runs Tectonic and returns a PDF on success |
+
+The request supports `resume`, `font`, `spacing`, `paperSize`, `sectionOrder`, `enabledSections`, `sectionTitles`, and `customSections`. The browser also has a local LaTeX generator used as a fallback for source export.
+
+Compilation uses a temporary directory. The compiler lookup checks the project root's `tectonic.exe`, `bin/tectonic.exe`, and `tectonic` before the executable on `PATH`. Ensure the host/container can obtain the TeX packages needed by the selected font.
+
+### Typography and formatting
+
+The shared [font catalog](public/js/resumeFonts.js) maps the picker to LaTeX packages. The default **Computer Modern** preset loads `fontenc` with T1 encoding and `lmodern`. It uses bold names and entry headings, small-cap section titles, and italic dates and technology stacks. The browser loads the corresponding bundled Latin Modern files.
+
+Names preserve input capitalization. All section titles use a common size, including custom and continued headings. The browser print path follows the selected A4/Letter size and layout settings. The selected section-divider thickness carries through to generated LaTeX.
+
+### Optional Python prototype
+
+The FastAPI/Jinja2 implementation under `python_backend/` can be started separately on port 8000. The remaining examples in this guide document that prototype and its React client example. Follow the [README](README.md) for the current application's startup commands.
+
+## Python prototype prerequisites
 
 ### System Requirements
 You must install **Tectonic**, a modern, self-contained LaTeX engine.
@@ -26,7 +41,7 @@ jinja2
 pydantic
 ```
 
-## 3. Backend Implementation (FastAPI)
+## Python prototype backend implementation (FastAPI)
 
 Create a dedicated module for PDF generation (e.g., `services/pdf_generator.py`).
 
@@ -123,7 +138,7 @@ async def compile_resume(resume_data: dict):
     return Response(content=pdf_bytes, media_type="application/pdf")
 ```
 
-## 4. The LaTeX Template (`templates/resume_template.tex`)
+## Python prototype template (`templates/resume_template.tex`)
 
 Place this inside a `templates/` folder in your backend directory. Notice the use of `\VAR{}` and `\BLOCK{}`.
 
@@ -172,7 +187,7 @@ Place this inside a `templates/` folder in your backend directory. Notice the us
 \end{document}
 ```
 
-## 5. Frontend Integration (Next.js)
+## Prototype client example (Next.js)
 
 To display the generated PDF, use a debounced fetch request.
 
